@@ -1,0 +1,11 @@
+{
+  "extends": "@docmind/config/tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "types": ["node"],
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src", "scripts", "test", "drizzle.config.ts"]
+}

@@ -1,0 +1,11 @@
+import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
+import { databaseUrlSchema } from './config.ts';
+import * as schema from './schema/index.ts';
+
+export function createDatabase(url: string) {
+  const client = postgres(databaseUrlSchema.parse(url));
+  return { db: drizzle(client, { schema }), close: () => client.end() };
+}
+
+export type Database = ReturnType<typeof createDatabase>['db'];

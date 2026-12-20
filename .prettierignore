@@ -1,0 +1,14 @@
+# Dependencies, caches, and generated output
+node_modules/
+.pnpm-store/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+/pnpm-lock.yaml
+/packages/db/drizzle/meta/
+
+# Local environment files
+.env
+.env.*
