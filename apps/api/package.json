@@ -4,15 +4,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "dev": "node --conditions=docmind-source --watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run test"
   },
   "dependencies": {
-    "fastify": "^5.7.0"
+    "@docmind/db": "workspace:*",
+    "@fastify/cookie": "^11.0.0",
+    "@fastify/cors": "^11.0.0",
+    "@fastify/helmet": "^13.0.0",
+    "@fastify/rate-limit": "^10.0.0",
+    "argon2": "^0.44.0",
+    "fastify": "^5.7.0",
+    "jose": "^6.0.0",
+    "zod": "^4.3.0"
   },
   "devDependencies": {
     "@docmind/config": "workspace:*",
-    "@types/node": "^22.18.0"
+    "@types/node": "^22.18.0",
+    "vitest": "^4.0.0"
   }
 }

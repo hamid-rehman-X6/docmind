@@ -5,8 +5,14 @@
   "type": "module",
   "exports": {
     ".": {
+      "docmind-source": "./src/index.ts",
       "types": "./dist/src/index.d.ts",
       "import": "./dist/src/index.js"
+    },
+    "./testing": {
+      "docmind-source": "./src/testing.ts",
+      "types": "./dist/src/testing.d.ts",
+      "import": "./dist/src/testing.js"
     }
   },
   "scripts": {

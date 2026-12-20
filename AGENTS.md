@@ -39,3 +39,4 @@ pnpm test
 - Keep functions small and prefer named exports. Use default exports where the framework requires them.
 - Never commit secrets. Keep local credentials in the ignored `.env` file.
 - Always filter tenant-owned queries by `workspace_id` using the authorized workspace ID. Apply the workspace scope to reads, writes, deletes, and retrieval.
+- For workspace routes, run `authenticate` and `requireWorkspaceRole(minRole)` before the handler. Take the workspace ID from `request.workspace.id`. The middleware sets it after checking membership and role for the route parameter. Never use a workspace ID from the request body or query string for database access.

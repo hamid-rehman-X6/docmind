@@ -47,10 +47,42 @@ export function createUserWithWorkspace(db: Database, input: CreateUserWithWorks
   });
 }
 
-export async function getMembership(db: Database, userId: string, workspaceId: string) {
+export async function getMembership(
+  db: Pick<Database, 'select'>,
+  userId: string,
+  workspaceId: string,
+) {
   const [membership] = await db
     .select()
     .from(memberships)
     .where(and(eq(memberships.userId, userId), eq(memberships.workspaceId, workspaceId)));
   return membership;
+}
+
+export async function getUserByEmail(db: Database, email: string) {
+  const [user] = await db
+    .select({ id: users.id, passwordHash: users.passwordHash })
+    .from(users)
+    .where(eq(users.email, email));
+  return user;
+}
+
+export async function getPublicUser(db: Database, userId: string) {
+  const [user] = await db
+    .select({ id: users.id, email: users.email, name: users.name })
+    .from(users)
+    .where(eq(users.id, userId));
+  return user;
+}
+
+export function isDuplicateUserEmail(error: unknown) {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'code' in cause &&
+    cause.code === '23505' &&
+    'constraint_name' in cause &&
+    cause.constraint_name === 'users_email_unique'
+  );
 }

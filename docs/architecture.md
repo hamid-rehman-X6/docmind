@@ -1,6 +1,6 @@
 # DocMind architecture
 
-The monorepo provides the web, API, and worker entry points, local services, and the database layer. The ingestion and query flows below describe the planned product.
+The monorepo provides the web and worker entry points, local services, a database layer, and the authentication and workspace API. The ingestion and query flows below describe the planned product.
 
 ## Database
 
@@ -10,6 +10,14 @@ The monorepo provides the web, API, and worker entry points, local services, and
 - Workspace deletion cascades to owned rows. Deleting a conversation removes its messages and clears the optional conversation link on its usage logs. The migration uses PostgreSQL's column-specific `SET NULL` to keep the workspace ID required.
 
 The database package exports row types and Zod insert and select schemas. Query helpers take a database handle and use the workspace ID supplied by the caller after authorization. The database integration suite creates and drops a separate migrated database when `DATABASE_URL` is configured. Run `pnpm docker:up` and `pnpm test` to exercise it locally. The database role needs permission to create databases.
+
+## Authentication and workspace access
+
+Registration stores an Argon2id password hash and creates an owner membership with the user and workspace in one transaction. Login checks unknown emails against a dummy Argon2id hash and uses the same error for both kinds of invalid credentials. Login and registration each allow five attempts per minute per IP.
+
+Clients send short-lived HS256 access JWTs as Bearer tokens. The JWT contains the user ID in `sub` and its expiry. The API sends an opaque refresh token in an HTTP-only, SameSite=Lax cookie scoped to `/auth` and enables Secure in production. PostgreSQL stores only the SHA-256 digest. A refresh locks the user row, creates a replacement, and revokes the prior token in one transaction. Reuse of a revoked token revokes all active refresh tokens for that user. Logout revokes the current refresh token and clears the cookie. An issued access JWT remains valid until it expires.
+
+Workspace routes check membership and attach the authorized workspace ID and role to the request. Users outside the workspace receive 404. Database mutations recheck permissions under a workspace row lock so concurrent requests preserve the last owner. Admins can add existing users as members or admins. Email invitations remain a future improvement. See [API examples](api.md).
 
 ## Ingestion
 

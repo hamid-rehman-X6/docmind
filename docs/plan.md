@@ -1,7 +1,7 @@
 # Milestones
 
 - [x] Database schema, migrations, and workspace-scoped query helpers
-- [ ] Auth and workspaces
+- [x] Auth and workspaces
 - [ ] Upload documents to S3
 - [ ] Queue worker pipeline for parsing, chunking, embedding, and storage
 - [ ] Chat with streamed answers and citations

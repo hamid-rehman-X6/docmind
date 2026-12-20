@@ -1,17 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { eq, sql } from 'drizzle-orm';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { getDatabaseUrl, getOptionalDatabaseUrl } from '../src/config.ts';
 import {
   addMessage,
   chunks,
   conversations,
   createConversation,
-  createDatabase,
   createDocument,
+  createRefreshToken,
   createUserWithWorkspace,
   documents,
   embeddingDimensions,
@@ -23,9 +19,11 @@ import {
   memberships,
   messages,
   recordUsage,
+  refreshTokens,
   replaceDocumentChunks,
   searchChunksByKeyword,
   searchChunksByVector,
+  rotateRefreshToken,
   updateDocumentStatus,
   usageLogs,
   users,
@@ -33,9 +31,9 @@ import {
   type Database,
   type DocumentChunkInput,
 } from '../src/index.ts';
+import { createTestDatabase, getOptionalDatabaseUrl } from '../src/testing.ts';
 
-const databaseName = `docmind_test_${randomUUID().replaceAll('-', '')}`;
-const migrationsFolder = fileURLToPath(new URL('../drizzle', import.meta.url));
+const databaseUrl = getOptionalDatabaseUrl();
 const workspaceTables = [memberships, documents, chunks, conversations, messages, usageLogs];
 const usageInput = {
   operation: 'chat',
@@ -47,9 +45,7 @@ const usageInput = {
 } as const;
 
 let db: Database;
-let admin: postgres.Sql | undefined;
-let close: (() => Promise<void>) | undefined;
-let databaseCreated = false;
+let testDatabase: Awaited<ReturnType<typeof createTestDatabase>> | undefined;
 
 function createTenant() {
   const slug = `test-${randomUUID()}`;
@@ -96,30 +92,41 @@ async function createConversationFor(workspaceId: string, userId: string) {
   return { conversation, message };
 }
 
-describe.skipIf(getOptionalDatabaseUrl() === undefined)('database integration', () => {
+describe.skipIf(databaseUrl === undefined)('database integration', () => {
   beforeAll(async () => {
-    const url = new URL(getDatabaseUrl());
-    admin = postgres(url.toString(), { max: 1, connect_timeout: 5 });
-    // Database lifecycle DDL is confined to the isolated test database.
-    await admin`CREATE DATABASE ${admin(databaseName)}`;
-    databaseCreated = true;
-    url.pathname = `/${databaseName}`;
-    const connection = createDatabase(url.toString());
-    db = connection.db;
-    close = connection.close;
-    await migrate(db, { migrationsFolder });
+    if (!databaseUrl) throw new Error('Expected a PostgreSQL URL.');
+    testDatabase = await createTestDatabase(databaseUrl);
+    db = testDatabase.db;
   }, 30_000);
 
   afterAll(async () => {
-    try {
-      await close?.();
-      if (databaseCreated && admin) {
-        await admin`DROP DATABASE ${admin(databaseName)}`;
-      }
-    } finally {
-      await admin?.end();
-    }
+    await testDatabase?.dispose();
   }, 30_000);
+
+  test('stores refresh digests and serializes rotation with old-token reuse', async () => {
+    const { user } = await createTenant();
+    const makeToken = () => ({
+      tokenHash: createHash('sha256').update(randomUUID()).digest('hex'),
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const original = makeToken();
+    const first = makeToken();
+    const second = makeToken();
+
+    await expect(createRefreshToken(db, user.id, original)).resolves.toBe(true);
+    const rotations = await Promise.all([
+      rotateRefreshToken(db, original.tokenHash, first),
+      rotateRefreshToken(db, original.tokenHash, second),
+    ]);
+    expect(rotations.map(({ status }) => status).sort()).toEqual(['reused', 'rotated']);
+    const sessions = await db.select().from(refreshTokens).where(eq(refreshTokens.userId, user.id));
+    const replacement = sessions.find((token) => token.tokenHash !== original.tokenHash);
+    expect(sessions).toHaveLength(2);
+    expect(sessions.find((token) => token.tokenHash === original.tokenHash)?.replacedBy).toBe(
+      replacement?.id,
+    );
+    expect(sessions.every((token) => token.revokedAt instanceof Date)).toBe(true);
+  });
 
   test('migrates an empty database with vector and the requested indexes', async () => {
     const extensions = await db.execute<{ extname: string }>(

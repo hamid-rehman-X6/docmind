@@ -1,0 +1,90 @@
+import { randomUUID } from 'node:crypto';
+import type { Writable } from 'node:stream';
+import { checkDatabaseConnection, createDatabase } from '@docmind/db';
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify from 'fastify';
+import { readConfig } from './config.ts';
+import { AppError, registerErrorHandlers } from './errors.ts';
+import { registerAuthRoutes } from './modules/auth/routes.ts';
+import { registerWorkspaceRoutes } from './modules/workspaces/routes.ts';
+import { createAccessTokens } from './security/access.ts';
+import { createAuthMiddleware } from './security/middleware.ts';
+import { zodValidator } from './validation.ts';
+
+type AppOptions = { env?: NodeJS.ProcessEnv; logStream?: Writable };
+
+export function buildApp(options: AppOptions = {}) {
+  const config = readConfig(options.env);
+  const { db, close } = createDatabase(config.DATABASE_URL);
+  const access = createAccessTokens(config);
+  const middleware = createAuthMiddleware(db, access);
+
+  const app = Fastify({
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
+    logger: {
+      stream: options.logStream,
+      serializers: { req: (request) => ({ method: request.method }) },
+      redact: {
+        remove: true,
+        paths: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'res.headers["set-cookie"]',
+          'password',
+          'passwordHash',
+          'accessToken',
+          'refreshToken',
+          'token',
+          '*.password',
+          '*.passwordHash',
+          '*.accessToken',
+          '*.refreshToken',
+          '*.token',
+        ],
+      },
+    },
+  });
+  app.decorateRequest('user', null);
+  app.decorateRequest('workspace', null);
+  app.addHook('onClose', async () => {
+    await close();
+  });
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id);
+  });
+  app.setValidatorCompiler(zodValidator);
+  registerErrorHandlers(app);
+  app.register(cors, {
+    origin: (origin, callback) => callback(null, origin === config.CORS_ORIGIN),
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+  });
+  app.register(helmet);
+  app.register(cookie);
+  app.register(rateLimit, {
+    max: 100,
+    timeWindow: '1 minute',
+    errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests.'),
+  });
+
+  app.get('/', async () => ({ message: 'Hello from DocMind API' }));
+  app.get('/health', async () => {
+    try {
+      await checkDatabaseConnection(db);
+    } catch {
+      throw new AppError(503, 'DATABASE_UNAVAILABLE', 'Database unavailable.');
+    }
+    return { status: 'ok' };
+  });
+  app.register((instance) => registerAuthRoutes(instance, db, config, access, middleware), {
+    prefix: '/auth',
+  });
+  app.register((instance) => registerWorkspaceRoutes(instance, db, middleware), {
+    prefix: '/workspaces',
+  });
+  return app;
+}

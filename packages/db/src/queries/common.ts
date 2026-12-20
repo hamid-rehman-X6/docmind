@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Database } from '../client.ts';
 import { conversations } from '../schema/index.ts';
 
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 export const positiveLimit = z.int().positive();
 

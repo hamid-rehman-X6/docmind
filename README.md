@@ -4,7 +4,7 @@ DocMind is a scaffold for a multi-tenant document chat application. See the [arc
 
 ## Local development
 
-Use Node.js 22.18 or newer, the pnpm version pinned in `package.json`, and Docker with Compose. Copy `.env.example` to `.env` and replace the local PostgreSQL and MinIO credential placeholders. Use the same PostgreSQL password in `POSTGRES_PASSWORD` and `DATABASE_URL`, URL-encoding it in `DATABASE_URL` if it contains reserved characters. The OpenAI and JWT variables can stay blank for the scaffold.
+Use Node.js 22.18 or newer, the pnpm version pinned in `package.json`, and Docker with Compose. Copy `.env.example` to `.env` and replace the local PostgreSQL and MinIO credential placeholders. Use the same PostgreSQL password in `POSTGRES_PASSWORD` and `DATABASE_URL`, URL-encoding it in `DATABASE_URL` if it contains reserved characters. Set `JWT_SECRET` to a random value of at least 32 characters before starting the API. See [API setup and examples](docs/api.md) for the auth settings.
 
 If port 5432 is unavailable, set `POSTGRES_PORT` to a free port in `.env` and use that port in `DATABASE_URL` too.
 

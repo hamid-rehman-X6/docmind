@@ -7,6 +7,7 @@ import {
   embeddingDimensions,
   memberships,
   messages,
+  refreshTokens,
   usageLogs,
   users,
   workspaces,
@@ -56,3 +57,6 @@ export const messageSelectSchema = createSelectSchema(messages, {
 });
 export const usageLogInsertSchema = createInsertSchema(usageLogs);
 export const usageLogSelectSchema = createSelectSchema(usageLogs);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const refreshTokenInsertSchema = createInsertSchema(refreshTokens, { tokenHash: digest });
+export const refreshTokenSelectSchema = createSelectSchema(refreshTokens, { tokenHash: digest });
