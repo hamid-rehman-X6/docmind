@@ -7,15 +7,20 @@
     "dev": "node --conditions=docmind-source --watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run test"
+    "test": "vitest run test",
+    "cleanup:uploads": "node --conditions=docmind-source --env-file-if-exists=../../.env ../../scripts/cleanup-stale-uploads.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.0.0",
+    "@aws-sdk/s3-request-presigner": "^3.0.0",
     "@docmind/db": "workspace:*",
+    "@docmind/shared": "workspace:*",
     "@fastify/cookie": "^11.0.0",
     "@fastify/cors": "^11.0.0",
     "@fastify/helmet": "^13.0.0",
     "@fastify/rate-limit": "^10.0.0",
     "argon2": "^0.44.0",
+    "bullmq": "^5.67.0",
     "fastify": "^5.7.0",
     "jose": "^6.0.0",
     "zod": "^4.3.0"

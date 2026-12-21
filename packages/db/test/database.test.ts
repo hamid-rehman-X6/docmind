@@ -11,11 +11,13 @@ import {
   createUserWithWorkspace,
   documents,
   embeddingDimensions,
+  findDocumentByHash,
   getDocument,
   getMembership,
   getMonthlyTokenUsage,
   listDocuments,
   listMessages,
+  listStalePendingUploads,
   memberships,
   messages,
   recordUsage,
@@ -157,6 +159,41 @@ describe.skipIf(databaseUrl === undefined)('database integration', () => {
     ).toContain('USING gin (search_vector)');
   });
 
+  test('finds hashes within a workspace and lists only expired pending reservations', async () => {
+    const tenant = await createTenant();
+    const other = await createTenant();
+    const { id: workspaceId } = tenant.workspace;
+    const expiredAt = new Date(Date.now() - 60_000);
+    const inputs = {
+      uploadedBy: tenant.user.id,
+      filename: 'sample.txt',
+      mimeType: 'text/plain',
+      sizeBytes: 4,
+    };
+    const insert = (name: string, uploadExpiresAt: Date) =>
+      createDocument(db, workspaceId, {
+        ...inputs,
+        uploadExpiresAt,
+        s3Key: `${workspaceId}/${name}`,
+        contentHash: createHash('sha256').update(name).digest('hex'),
+      });
+    const expired = await insert('expired', expiredAt);
+    const live = await insert('live', new Date(Date.now() + 60_000));
+    const queued = await insert('queued', expiredAt);
+    await updateDocumentStatus(db, workspaceId, queued.id, 'queued');
+    expect(expired.status).toBe('pending_upload');
+    await expect(findDocumentByHash(db, workspaceId, expired.contentHash)).resolves.toMatchObject({
+      id: expired.id,
+    });
+    await expect(
+      findDocumentByHash(db, other.workspace.id, expired.contentHash),
+    ).resolves.toBeUndefined();
+    const stale = await listStalePendingUploads(db, new Date());
+    expect(stale).toContainEqual({ id: expired.id, workspaceId });
+    expect(stale.map(({ id }) => id)).not.toContain(live.id);
+    expect(stale.map(({ id }) => id)).not.toContain(queued.id);
+  });
+
   test('creates the owner membership and keeps tenant document reads and writes scoped', async () => {
     const a = await createTenant();
     const b = await createTenant();
@@ -165,7 +202,7 @@ describe.skipIf(databaseUrl === undefined)('database integration', () => {
 
     expect(a.user.email).toBe(a.user.email.toLowerCase());
     expect(a.workspace).toMatchObject({ plan: 'free', monthlyTokenQuota: 100_000 });
-    expect(aDocument.status).toBe('queued');
+    expect(aDocument.status).toBe('pending_upload');
     await expect(getMembership(db, a.user.id, a.workspace.id)).resolves.toMatchObject({
       role: 'owner',
     });
@@ -182,7 +219,7 @@ describe.skipIf(databaseUrl === undefined)('database integration', () => {
       replaceDocumentChunks(db, a.workspace.id, bDocument.id, [chunkAt()]),
     ).rejects.toThrow('Document not found in the workspace.');
     await expect(getDocument(db, b.workspace.id, bDocument.id)).resolves.toMatchObject({
-      status: 'queued',
+      status: 'pending_upload',
     });
   });
 

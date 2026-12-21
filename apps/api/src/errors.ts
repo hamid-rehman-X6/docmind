@@ -3,11 +3,13 @@ import type { FastifyInstance } from 'fastify';
 export class AppError extends Error {
   readonly statusCode: number;
   readonly code: string;
+  readonly details?: { documentId: string };
 
-  constructor(statusCode: number, code: string, message: string) {
+  constructor(statusCode: number, code: string, message: string, details?: { documentId: string }) {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -69,6 +71,6 @@ export function registerErrorHandlers(app: FastifyInstance) {
     if (result.statusCode >= 500) request.log.error({ code: result.code }, 'Request failed');
     return reply
       .code(result.statusCode)
-      .send({ error: { code: result.code, message: result.message } });
+      .send({ error: { code: result.code, message: result.message, ...result.details } });
   });
 }

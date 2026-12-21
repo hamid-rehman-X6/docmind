@@ -9,6 +9,9 @@ import Fastify from 'fastify';
 import { readConfig } from './config.ts';
 import { AppError, registerErrorHandlers } from './errors.ts';
 import { registerAuthRoutes } from './modules/auth/routes.ts';
+import { createIngestionQueue } from './modules/documents/queue.ts';
+import { registerDocumentRoutes } from './modules/documents/routes.ts';
+import { createStorage } from './modules/storage/s3.ts';
 import { registerWorkspaceRoutes } from './modules/workspaces/routes.ts';
 import { createAccessTokens } from './security/access.ts';
 import { createAuthMiddleware } from './security/middleware.ts';
@@ -19,6 +22,8 @@ type AppOptions = { env?: NodeJS.ProcessEnv; logStream?: Writable };
 export function buildApp(options: AppOptions = {}) {
   const config = readConfig(options.env);
   const { db, close } = createDatabase(config.DATABASE_URL);
+  const storage = createStorage(config);
+  const queue = createIngestionQueue(config.REDIS_URL, config.QUEUE_PREFIX);
   const access = createAccessTokens(config);
   const middleware = createAuthMiddleware(db, access);
 
@@ -44,6 +49,8 @@ export function buildApp(options: AppOptions = {}) {
           '*.accessToken',
           '*.refreshToken',
           '*.token',
+          '*.uploadUrl',
+          '*.downloadUrl',
         ],
       },
     },
@@ -51,8 +58,10 @@ export function buildApp(options: AppOptions = {}) {
   app.decorateRequest('user', null);
   app.decorateRequest('workspace', null);
   app.addHook('onClose', async () => {
-    await close();
+    storage.close();
+    await Promise.all([queue.close(), close()]);
   });
+  if (config.NODE_ENV !== 'production') app.addHook('onReady', () => storage.ensureBucket());
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
   });
@@ -86,5 +95,11 @@ export function buildApp(options: AppOptions = {}) {
   app.register((instance) => registerWorkspaceRoutes(instance, db, middleware), {
     prefix: '/workspaces',
   });
+  app.register(
+    (instance) => registerDocumentRoutes(instance, db, storage, queue, config, middleware),
+    {
+      prefix: '/workspaces/:workspaceId/documents',
+    },
+  );
   return app;
 }

@@ -64,6 +64,8 @@ try {
             uploadedBy: demo.userId,
             filename,
             mimeType: 'text/plain',
+            // Demo rows do not have an uploaded object or a signed URL and can be cleaned up.
+            uploadExpiresAt: new Date(0),
             sizeBytes: Buffer.byteLength(content),
             s3Key: `${demo.workspaceId}/demo/${filename}`,
             contentHash: createHash('sha256').update(content).digest('hex'),

@@ -5,6 +5,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@docmind\/shared$/,
+        replacement: fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)),
+      },
+      {
         find: /^@docmind\/db$/,
         replacement: fileURLToPath(new URL('../../packages/db/src/index.ts', import.meta.url)),
       },

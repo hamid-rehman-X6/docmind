@@ -23,7 +23,11 @@ Workspace routes check membership and attach the authorized workspace ID and rol
 
 `upload → queue → parse → chunk → embed → store`
 
-The API authorizes the workspace, accepts an upload to S3-compatible storage, and enqueues a BullMQ job. The worker fetches the file, parses its text, splits the text into chunks, and computes embeddings. It stores the chunks, source metadata, and embeddings in PostgreSQL with pgvector, scoped to the workspace.
+The client asks the API for an upload URL. The API checks membership, locks the workspace while reserving document count and bytes, and creates a `pending_upload` row with a server-generated object key. The client PUTs the file directly to MinIO or AWS S3. The signed request binds the expected content type, length, and SHA-256 checksum. It also requires `If-None-Match: *` to prevent replacement while the object exists.
+
+The client calls `complete` after PUT succeeds. The API verifies the object's size, type, and any stored SHA-256 checksum with HEAD. It then commits `queued` and publishes to BullMQ using the document ID as the job ID. A separate database timestamp records successful dispatch. If Redis is unavailable, repeating `complete` or the in-progress `retry` resumes dispatch without changing the job ID. The worker milestone will fetch, verify the byte hash, parse, chunk, embed, and store the contents in PostgreSQL. A future consumer should re-read the workspace-scoped document and skip jobs whose rows have been deleted.
+
+Deletion removes the object first. If storage deletion fails, the API logs the error category, returns `503`, and retains the row for retry. If the object deletion succeeds and the database commit fails, repeating DELETE reconciles the row because S3 deletion is idempotent. The database records recently deleted keys for a second cleanup pass one minute after the signed PUT expires. `pnpm cleanup:uploads` removes expired pending rows and their objects and revisits those deleted keys. It processes up to 100 of each per invocation and will become a repeatable BullMQ job later. Workspace deletion currently cascades database rows. Workspace-wide object cleanup remains a storage lifecycle task.
 
 ## Query
 

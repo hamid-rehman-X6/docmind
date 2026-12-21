@@ -112,6 +112,7 @@ describe.skipIf(baseUrl === undefined)('authentication and workspaces', () => {
       { mode: 0o600 },
     );
     testEnv = parseEnv(await readFile(path, 'utf8'));
+    testEnv = { ...process.env, ...testEnv };
     app = buildApp({
       env: testEnv,
       logStream: new Writable({

@@ -1,6 +1,7 @@
 {
   "extends": "@docmind/config/tsconfig.base.json",
   "compilerOptions": {
+    "rewriteRelativeImportExtensions": true,
     "rootDir": "src",
     "outDir": "dist",
     "declaration": true

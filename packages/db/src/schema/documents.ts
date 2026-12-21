@@ -9,6 +9,7 @@ import {
   pgEnum,
   pgTable,
   text,
+  timestamp,
   unique,
   uuid,
   varchar,
@@ -19,6 +20,7 @@ import { timestamps } from './columns.ts';
 
 export const embeddingDimensions = 1536;
 export const documentStatus = pgEnum('document_status', [
+  'pending_upload',
   'queued',
   'parsing',
   'chunking',
@@ -42,7 +44,9 @@ export const documents = pgTable(
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     s3Key: text('s3_key').notNull(),
     contentHash: varchar('content_hash', { length: 64 }).notNull(),
-    status: documentStatus('status').default('queued').notNull(),
+    status: documentStatus('status').default('pending_upload').notNull(),
+    uploadExpiresAt: timestamp('upload_expires_at', { withTimezone: true }),
+    ingestionEnqueuedAt: timestamp('ingestion_enqueued_at', { withTimezone: true }),
     errorMessage: text('error_message'),
     pageCount: integer('page_count'),
     attempts: integer('attempts').default(0).notNull(),
@@ -99,3 +103,15 @@ export type NewDocument = typeof documents.$inferInsert;
 export type DocumentStatus = Document['status'];
 export type Chunk = typeof chunks.$inferSelect;
 export type NewChunk = typeof chunks.$inferInsert;
+
+// A file deleted while its signed PUT is still valid can be written again at that same key.
+export const uploadDeletions = pgTable(
+  'upload_deletions',
+  {
+    documentId: uuid('document_id').primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    s3Key: text('s3_key').notNull(),
+    eligibleAt: timestamp('eligible_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('upload_deletions_eligible_idx').on(table.eligibleAt)],
+);
