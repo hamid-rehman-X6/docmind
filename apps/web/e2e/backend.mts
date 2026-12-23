@@ -16,12 +16,14 @@ const env = {
   ...process.env,
   NODE_ENV: 'test',
   EMBEDDING_PROVIDER: 'fake',
+  CHAT_PROVIDER: 'fake',
+  CHAT_FAKE_DELAY_MS: '220',
   CORS_ORIGIN: process.env.E2E_WEB_ORIGIN ?? 'http://localhost:3000',
   DATABASE_URL: fixture.url,
   JWT_SECRET: randomBytes(32).toString('hex'),
   QUEUE_PREFIX: 'ui-' + randomUUID(),
 };
-const api = buildApp({ env });
+const api = buildApp({ env, requestLimit: 400 });
 const worker = startIngestionWorker(readWorkerConfig(env));
 await api.listen({ port: 3101, host: '127.0.0.1' });
 async function stop() {

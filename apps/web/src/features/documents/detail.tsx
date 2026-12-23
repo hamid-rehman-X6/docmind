@@ -1,21 +1,41 @@
 'use client';
 import { Tabs } from 'radix-ui';
-import { z } from 'zod';
-import { documentSchema, statuses } from '@docmind/shared/ui';
+import { useState } from 'react';
+import { chunkPage, documentSchema, statuses } from '@docmind/shared/ui';
 import { active, base, useRead } from '@/lib/data';
 import { Loading, Failure, Badge } from '@/components/ui/base';
 import { Actions } from './actions';
 function Chunks({ path }: { path: string }) {
-  const q = useRead(path + '/chunks', z.string().array());
+  const [pages, setPages] = useState(['']);
+  const cursor = pages.at(-1) ?? '';
+  const q = useRead(path + '/chunks' + (cursor ? '?cursor=' + cursor : ''), chunkPage);
   return q.error ? (
     <Failure error={q.error} retry={q.refetch} />
   ) : q.isPending ? (
     <Loading />
   ) : (
     <div>
-      {q.data?.map((s, i) => (
-        <blockquote key={i}>{s}</blockquote>
+      {q.data.chunks.length === 0 && <p>No indexed chunks yet.</p>}
+      {q.data.chunks.map((chunk, index) => (
+        <article className="listrow" key={index}>
+          <div>
+            <small>
+              {chunk.page ? 'Page ' + chunk.page + ' ? ' : ''}
+              {chunk.tokenCount} tokens
+            </small>
+            {chunk.heading && <strong>{chunk.heading}</strong>}
+            <blockquote style={{ whiteSpace: 'pre-wrap' }}>{chunk.content}</blockquote>
+          </div>
+        </article>
       ))}
+      <div className="row">
+        {pages.length > 1 && (
+          <button onClick={() => setPages(pages.slice(0, -1))}>Previous chunks</button>
+        )}
+        {q.data.nextCursor && (
+          <button onClick={() => setPages([...pages, q.data.nextCursor!])}>Next chunks</button>
+        )}
+      </div>
     </div>
   );
 }

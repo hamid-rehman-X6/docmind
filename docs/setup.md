@@ -52,7 +52,7 @@ pnpm dev
 
 `pnpm docker:up` starts PostgreSQL, Redis, and MinIO in the background and waits for them to be healthy. The first run builds the MinIO image. `pnpm db:migrate` prepares the database. `pnpm dev` starts the frontend, API, and worker in one terminal. Keep that terminal open.
 
-Open [DocMind](http://localhost:3000) or go directly to [Create an account](http://localhost:3000/register). To check the full upload flow, create an account, upload a small PDF under **Documents**, and wait for the status to become **Indexed**. Chat answers, usage, queue administration, and the chunk preview use development mocks. [Pending API contracts](api-contract-pending.md)
+Open [DocMind](http://localhost:3000) or go directly to [Create an account](http://localhost:3000/register). Create an account, upload a small PDF under **Documents**, and wait for **Indexed**. In **Chat**, ask about a term from the PDF and open a citation. With `CHAT_PROVIDER=fake`, the real API streams an excerpt from the retrieved document without an OpenAI key. [Chat API examples](api.md#chat)
 
 ## 3. Run each service in a separate terminal
 

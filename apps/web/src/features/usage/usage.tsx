@@ -2,7 +2,7 @@
 import { Choice } from '@/components/ui/choice';
 import { useState } from 'react';
 import { usage } from '@docmind/shared/ui';
-import { base, useRead, useWorkspace } from '@/lib/data';
+import { base, useRead } from '@/lib/data';
 import { Failure, Loading } from '@/components/ui/base';
 export function Chart({ points }: { points: { date: string; tokens: number }[] }) {
   const max = Math.max(1, ...points.map((d) => d.tokens));
@@ -20,8 +20,7 @@ export function Chart({ points }: { points: { date: string; tokens: number }[] }
 }
 export function Usage({ id }: { id: string }) {
   const [days, set] = useState('30'),
-    q = useRead(base(id) + '/usage?days=' + days, usage),
-    w = useWorkspace(id);
+    q = useRead(base(id) + '/usage?days=' + days, usage);
   return (
     <>
       <header>
@@ -53,11 +52,11 @@ export function Usage({ id }: { id: string }) {
             </div>
             <div className="card">
               <small>Monthly quota</small>
-              <h2>{w.data?.monthlyTokenQuota.toLocaleString()}</h2>
+              <h2>{q.data.quota.quota.toLocaleString()}</h2>
               <progress
                 aria-label="Quota used"
-                value={q.data.tokens}
-                max={w.data?.monthlyTokenQuota}
+                value={q.data.quota.used}
+                max={q.data.quota.quota}
               />
             </div>
           </div>

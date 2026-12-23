@@ -199,7 +199,7 @@ describe.skipIf(!databaseUrl)('ingestion across API, MinIO, PostgreSQL and BullM
         pageNumber: 1,
         sectionHeading: 'Handbook',
       });
-      expect(results[0]?.embedding).toHaveLength(1536);
+      expect(results[0]?.tokenCount).toBeGreaterThan(0);
       expect(await searchChunksByKeyword(fixture.db, b.workspaceId, 'handbook', 10)).toEqual([]);
       const usage = await getMonthlyTokenUsage(fixture.db, a.workspaceId);
       expect(usage.tokensIn).toBeGreaterThan(0);

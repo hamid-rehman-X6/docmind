@@ -3,9 +3,9 @@ import type { FastifyInstance } from 'fastify';
 export class AppError extends Error {
   readonly statusCode: number;
   readonly code: string;
-  readonly details?: { documentId: string };
+  readonly details?: { documentId?: string; resetsAt?: string };
 
-  constructor(statusCode: number, code: string, message: string, details?: { documentId: string }) {
+  constructor(statusCode: number, code: string, message: string, details?: AppError['details']) {
     super(message);
     this.statusCode = statusCode;
     this.code = code;

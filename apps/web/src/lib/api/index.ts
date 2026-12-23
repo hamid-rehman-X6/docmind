@@ -46,7 +46,7 @@ export async function request(
     (process.env.NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS === 'true' ||
       (process.env.NODE_ENV === 'development' &&
         process.env.NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS !== 'false')) &&
-    /\/(conversations|usage|admin\/queue|chunks)(\/|\?|$)/.test(path)
+    /\/admin\/queue(\/|\?|$)/.test(path)
   ) {
     await (await import('../mocks/browser')).start();
   }

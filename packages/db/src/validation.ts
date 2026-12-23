@@ -28,6 +28,8 @@ export const embeddingSchema = z
   );
 
 export const citationSchema = z.object({
+  index: z.int().positive().optional(),
+  filename: z.string().optional(),
   chunkId: z.uuid(),
   documentId: z.uuid(),
   page: z.int().positive().nullable(),

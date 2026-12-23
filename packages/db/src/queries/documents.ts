@@ -203,11 +203,16 @@ export async function updateDocumentStatus(
   documentId: string,
   status: DocumentStatus,
   errorMessage?: string | null,
-  progress?: { attempt: number; pageCount?: number },
+  progress?: { attempt: number; pageCount?: number; embeddingModel?: string },
 ) {
   const [document] = await db
     .update(documents)
-    .set({ status, errorMessage: errorMessage ?? null, pageCount: progress?.pageCount })
+    .set({
+      status,
+      errorMessage: errorMessage ?? null,
+      pageCount: progress?.pageCount,
+      embeddingModel: progress?.embeddingModel,
+    })
     .where(
       and(
         eq(documents.workspaceId, workspaceId),

@@ -6,6 +6,7 @@ import {
   pgEnum,
   pgTable,
   text,
+  timestamp,
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -13,8 +14,16 @@ import { users, workspaces } from './accounts.ts';
 import { timestamps } from './columns.ts';
 
 export const messageRole = pgEnum('message_role', ['user', 'assistant', 'system']);
+export const messageStatus = pgEnum('message_status', [
+  'streaming',
+  'complete',
+  'stopped',
+  'error',
+]);
 
 export type Citation = {
+  index?: number;
+  filename?: string;
   chunkId: string;
   documentId: string;
   page: number | null;
@@ -32,9 +41,17 @@ export const conversations = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     title: text('title').notNull(),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).defaultNow().notNull(),
     ...timestamps(),
   },
-  (table) => [unique('conversations_workspace_id_key').on(table.workspaceId, table.id)],
+  (table) => [
+    unique('conversations_workspace_id_key').on(table.workspaceId, table.id),
+    index('conversations_workspace_activity_idx').on(
+      table.workspaceId,
+      table.lastMessageAt.desc(),
+      table.id.desc(),
+    ),
+  ],
 );
 
 export const messages = pgTable(
@@ -50,6 +67,11 @@ export const messages = pgTable(
     citations: jsonb('citations').$type<Citation[]>().default([]).notNull(),
     tokensIn: integer('tokens_in'),
     tokensOut: integer('tokens_out'),
+    status: messageStatus('status').default('complete').notNull(),
+    model: text('model'),
+    latencyMs: integer('latency_ms'),
+    retrievalDebug: jsonb('retrieval_debug').$type<RetrievalDebug>(),
+    documentIds: uuid('document_ids').array(),
     ...timestamps(),
   },
   (table) => [
@@ -59,6 +81,7 @@ export const messages = pgTable(
       foreignColumns: [conversations.workspaceId, conversations.id],
     }).onDelete('cascade'),
     index('messages_conversation_created_at_idx').on(table.conversationId, table.createdAt),
+    index('messages_workspace_status_idx').on(table.workspaceId, table.status),
   ],
 );
 
@@ -66,3 +89,7 @@ export type Conversation = typeof conversations.$inferSelect;
 export type NewConversation = typeof conversations.$inferInsert;
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
+export type RetrievalDebug = {
+  timings: Record<string, number>;
+  candidates: { chunkId: string; score: number; similarity?: number; rank?: number }[];
+};

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { usage, conversation } from '@docmind/shared/ui';
+import { usage, conversationPage } from '@docmind/shared/ui';
 import { base, useDocs, useRead, useWorkspace } from '@/lib/data';
 import { Badge, Loading, Failure, Empty } from '@/components/ui/base';
 const Chart = dynamic(() => import('@/features/usage/usage').then((m) => m.Chart));
@@ -9,7 +9,7 @@ export function Dashboard({ id }: { id: string }) {
   const w = useWorkspace(id),
     d = useDocs(id),
     u = useRead(base(id) + '/usage?days=30', usage),
-    c = useRead(base(id) + '/conversations', conversation.array()),
+    c = useRead(base(id) + '/conversations', conversationPage),
     home = '/w/' + id;
   return (
     <>
@@ -29,8 +29,13 @@ export function Dashboard({ id }: { id: string }) {
             d.data ? String(d.data.documents.length) + (d.data.hasMore ? '+' : '') : '—',
           ],
           ['Indexed chunks', u.data?.chunks],
-          ['Monthly tokens', u.data?.tokens.toLocaleString()],
-          ['Conversations', c.data?.length],
+          ['Monthly tokens', u.data?.quota.used.toLocaleString()],
+          [
+            'Conversations',
+            c.data
+              ? String(c.data.conversations.length) + (c.data.nextCursor ? '+' : '')
+              : undefined,
+          ],
         ].map(([k, v]) => (
           <div className="card" key={k}>
             <small>{k}</small>
@@ -38,8 +43,8 @@ export function Dashboard({ id }: { id: string }) {
             {k === 'Monthly tokens' && u.data && (
               <progress
                 aria-label="Monthly token quota"
-                max={w.data?.monthlyTokenQuota}
-                value={u.data.tokens}
+                max={u.data.quota.quota}
+                value={u.data.quota.used}
               />
             )}
           </div>
@@ -74,8 +79,8 @@ export function Dashboard({ id }: { id: string }) {
         </header>
         {c.error ? (
           <Failure error={c.error} retry={c.refetch} />
-        ) : c.data?.length ? (
-          c.data.slice(0, 4).map((t) => (
+        ) : c.data?.conversations.length ? (
+          c.data.conversations.slice(0, 4).map((t) => (
             <Link className="listrow" key={t.id} href={home + '/chat/' + t.id}>
               {t.title}
             </Link>

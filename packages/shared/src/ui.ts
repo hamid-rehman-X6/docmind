@@ -65,14 +65,28 @@ export const message = z.object({
   role: z.enum(['user', 'assistant']),
   text: z.string(),
   citations: citation.array(),
+  status: z.enum(['streaming', 'complete', 'stopped', 'error']).default('complete'),
 });
 export const conversation = z.object({ id, title: name });
-export const prompt = z.object({
-  text: z.string().trim().min(1).max(8000),
-  documentId: id.optional(),
-  regenerate: z.boolean().optional(),
+export const conversationPage = z.object({
+  conversations: conversation.array(),
+  nextCursor: z.string().nullable(),
+});
+export const conversationDetail = conversation.extend({
+  messages: message.array(),
+  nextCursor: z.string().nullable(),
+});
+export const prompt = z.strictObject({
+  content: z
+    .string()
+    .trim()
+    .min(1)
+    .max(8000)
+    .refine((v) => !v.includes('\0')),
+  documentIds: id.array().min(1).max(20).optional(),
 });
 export const streamEvent = z.discriminatedUnion('event', [
+  z.object({ event: z.literal('start'), data: z.object({ messageId: id }) }),
   z.object({ event: z.literal('token'), data: z.object({ text: z.string() }) }),
   z.object({ event: z.literal('citations'), data: citation.array() }),
   z.object({
@@ -91,6 +105,19 @@ export const usage = z.object({
   daily: z.array(z.object({ date: z.string(), tokens: z.number() })),
   operations: z.record(z.string(), z.number()),
   models: z.record(z.string(), z.number()),
+  quota: z.object({ used: z.number(), quota: z.number(), resetsAt: z.iso.datetime() }),
+  groups: z.array(z.object({ key: z.string(), tokens: z.number(), cost: z.number() })).optional(),
+});
+export const chunkPage = z.object({
+  chunks: z.array(
+    z.object({
+      content: z.string(),
+      page: z.number().nullable(),
+      heading: z.string().nullable(),
+      tokenCount: z.int().nonnegative(),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
 });
 export const job = z.object({
   id,
@@ -107,3 +134,4 @@ export type Workspace = z.infer<typeof workspace>;
 export type Doc = z.infer<typeof documentSchema>;
 export type Citation = z.infer<typeof citation>;
 export type Message = z.infer<typeof message>;
+export type StreamEvent = z.infer<typeof streamEvent>;

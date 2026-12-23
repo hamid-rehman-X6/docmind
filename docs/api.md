@@ -154,3 +154,41 @@ MinIO Community uses the Compose `MINIO_API_CORS_ALLOW_ORIGIN` setting. AWS S3 n
   }
 ]
 ```
+
+## Chat
+
+All chat routes require a Bearer access token and membership in the workspace. Only the conversation's creator can read, change, delete, or generate in it. This also applies to admins and owners. A workspace, conversation, message, or chunk-preview document outside the authorized scope returns 404. Document IDs in a prompt are search filters, so foreign IDs match zero chunks. Mixed lists can still match authorized IDs.
+
+Paths are relative to `/workspaces/:workspaceId`. The browser adds `/api` through Next.js. [Shared schemas](../packages/shared/src/ui.ts), [Request schemas](../packages/shared/src/ui-requests.ts)
+
+| Method | Path                                                            | Request and response                                                                                                                                                                                   |
+| ------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/conversations`                                                | Optional `{ title }`. Returns `201` with `{ id, title }`.                                                                                                                                              |
+| GET    | `/conversations`                                                | Optional `q`, `limit`, `cursor`. Searches title and returns `{ conversations, nextCursor }`, newest activity first.                                                                                    |
+| GET    | `/conversations/:conversationId`                                | Optional `limit`, `cursor`. Returns `{ id, title, messages, nextCursor }`. The latest page is returned first, with messages in chronological order within each page.                                   |
+| PATCH  | `/conversations/:conversationId`                                | `{ title }`. Returns `{ id, title }`.                                                                                                                                                                  |
+| DELETE | `/conversations/:conversationId`                                | Returns `204`. An active generation returns `409`.                                                                                                                                                     |
+| POST   | `/conversations/:conversationId/messages`                       | `{ content, documentIds? }`. Trimmed content up to 8,000 characters, optional array of 1 to 20 UUIDs. Returns SSE.                                                                                     |
+| POST   | `/conversations/:conversationId/messages/:messageId/regenerate` | Empty body. Streams a replacement in place for the latest assistant message with the original question and document scope.                                                                             |
+| GET    | `/documents/:documentId/chunks`                                 | Optional `limit`, `cursor`. Returns `{ chunks, nextCursor }`. Chunks contain `content`, `page`, `heading`, and `tokenCount`. An accessible document still indexing returns an empty page.              |
+| GET    | `/usage`                                                        | Optional `from` and `to` as UTC ISO timestamps, `groupBy=day\|operation\|model`, or `days=7\|30` for the rolling range. Returns `{ tokens, cost, chunks, daily, operations, models, quota, groups? }`. |
+
+Pagination defaults to 30 and accepts 1 to 100. Use the returned cursor with the same query. Null means the last page. Messages expose `id`, `role`, `text`, `status`, and `citations`. The API returns `retrievalDebug` only when `CHAT_ALLOW_DEBUG=true`, the creator has admin or owner role, and the detail request uses `?debug=true`.
+
+Usage ranges are start-inclusive and end-exclusive with a maximum span of 366 days. Tokens combine input and output, and costs are estimates in USD. `quota` contains `{ used, quota, resetsAt }` for the current UTC calendar month regardless of the selected range. `groups` is included when `groupBy` is supplied and contains rows with `key`, `tokens`, and `cost`.
+
+### Streaming
+
+The response uses `text/event-stream`, with named events and a blank line between frames.
+
+| Event       | Data                                                        |
+| ----------- | ----------------------------------------------------------- |
+| `start`     | `{ messageId }`                                             |
+| `token`     | `{ text }`                                                  |
+| `citations` | `[{ index, chunkId, documentId, filename, page, snippet }]` |
+| `done`      | `{ messageId, tokensIn, tokensOut }`                        |
+| `error`     | `{ code, message }`                                         |
+
+The API sends `start` after both messages have been persisted. It sends `citations` and `done` after the final assistant state is saved. One-based citation markers point to bounded source snippets. The usage totals include query embedding, optional rewrite, and generation. A comment heartbeat is sent every 15 seconds. Disconnecting aborts the provider and persists the partial answer as `stopped`. Provider errors persist any partial text as `error` and send a safe `GENERATION_FAILED` event.
+
+Validation and permission errors are JSON before streaming. Quota returns `402 QUOTA_EXCEEDED` with `error.resetsAt`. The per-user limit returns `429 RATE_LIMITED`. At the workspace stream cap, the API returns `429 CHAT_BUSY`. A second request for the same active conversation also receives a conflict response. [Manual curl commands for fake and OpenAI providers](chat-sse.md)

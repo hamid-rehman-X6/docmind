@@ -4,10 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { ArrowUp, Copy, Square, BookOpen } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { conversation, message, prompt, type Citation, type Message } from '@docmind/shared/ui';
-import { base, keys, useRead } from '@/lib/data';
+import {
+  conversation,
+  conversationDetail,
+  prompt,
+  type Citation,
+  type Message,
+} from '@docmind/shared/ui';
+import { base, keys } from '@/lib/data';
 import { api, request } from '@/lib/api';
 import { Failure, Loading } from '@/components/ui/base';
 import { Sources } from './sources';
@@ -27,7 +33,7 @@ export function Thread({
   const path = base(id) + '/conversations',
     r = useRouter(),
     cache = useQueryClient();
-  const history = useRead(path + '/' + cid + '/messages', message.array(), undefined, !!cid);
+
   const [text, set] = useState(''),
     [scope, filter] = useState(''),
     [live, show] = useState<Message[]>([]),
@@ -42,20 +48,41 @@ export function Thread({
   useEffect(() => {
     if (stick.current && busy) end.current?.scrollIntoView({ block: 'nearest' });
   }, [live, busy]);
-  const previous = history.data ?? [];
+  const historyPath = path + '/' + cid;
+  const history = useInfiniteQuery({
+    enabled: !!cid,
+    queryKey: [...keys.endpoint(historyPath), 'thread'],
+    queryFn: ({ pageParam }) =>
+      api(
+        historyPath + (pageParam ? '?cursor=' + encodeURIComponent(pageParam) : ''),
+        conversationDetail,
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: (query) =>
+      !busy && query.state.data?.pages[0]?.messages.at(-1)?.status === 'streaming' ? 1200 : false,
+  });
+  const previous =
+    history.data?.pages
+      .slice()
+      .reverse()
+      .flatMap((page) => page.messages) ?? [];
   const regenerating =
     live.length === 1 && live[0]?.role === 'assistant' && previous.at(-1)?.role === 'assistant';
   const rows = [...(regenerating ? previous.slice(0, -1) : previous), ...live];
-  async function send(value: string, regen = false) {
-    if (controller.current || !value.trim()) return;
+  async function send(value: string, regenerateId?: string) {
+    if (controller.current || (!regenerateId && !value.trim())) return;
     const abort = new AbortController();
     controller.current = abort;
     wait(true);
     fail('');
     let target = cid;
     let completed = false;
+    let started = false;
     try {
-      const data = prompt.parse({ text: value, documentId: scope || undefined, regenerate: regen });
+      const data = regenerateId
+        ? undefined
+        : prompt.parse({ content: value, documentIds: scope ? [scope] : undefined });
       if (!target) {
         const c = await api(path, conversation, 'POST', { title: value.trim().slice(0, 100) });
         target = c.id;
@@ -63,6 +90,7 @@ export function Thread({
       const blank: Message = {
         id: crypto.randomUUID(),
         role: 'assistant',
+        status: 'streaming',
         text: '',
         citations: [],
       };
@@ -70,14 +98,24 @@ export function Thread({
       const question: Message = {
         id: crypto.randomUUID(),
         role: 'user',
+        status: 'complete',
         text: value,
         citations: [],
       };
-      const update = () => show(regen ? [part] : [question, part]);
-      update();
-      set('');
-      const result = await request(path + '/' + target + '/messages', 'POST', data, abort.signal);
+      const update = () => show(regenerateId ? [part] : [question, part]);
+      const endpoint = path + '/' + target + '/messages';
+      const result = await request(
+        regenerateId ? endpoint + '/' + regenerateId + '/regenerate' : endpoint,
+        'POST',
+        data,
+        abort.signal,
+      );
       for await (const ev of readEvents(result)) {
+        if (ev.event === 'start') {
+          started = true;
+          part = { ...part, id: ev.data.messageId };
+          if (!regenerateId) set('');
+        }
         if (ev.event === 'token') part = { ...part, text: part.text + ev.data.text };
         if (ev.event === 'citations') part = { ...part, citations: ev.data };
         if (ev.event === 'error') throw new Error(ev.data.message);
@@ -93,11 +131,14 @@ export function Thread({
       else announce('Generation stopped');
     } finally {
       controller.current = null;
-      wait(false);
       await cache.invalidateQueries({ queryKey: keys.endpoint(path) });
+      void cache.invalidateQueries({
+        queryKey: ['api', 'workspaces', id],
+        predicate: ({ queryKey }) => String(queryKey.at(-1)).startsWith('usage?'),
+      });
       show([]);
-      if (target && !cid && completed && !abort.signal.aborted)
-        r.replace('/w/' + id + '/chat/' + target);
+      wait(false);
+      if (target && !cid && started) r.replace('/w/' + id + '/chat/' + target);
     }
   }
   return (
@@ -109,6 +150,17 @@ export function Thread({
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
         }}
       >
+        {history.hasNextPage && (
+          <button
+            disabled={history.isFetchingNextPage}
+            onClick={() => {
+              stick.current = false;
+              void history.fetchNextPage();
+            }}
+          >
+            Load earlier messages
+          </button>
+        )}
         {history.error ? (
           <Failure error={history.error} retry={history.refetch} />
         ) : cid && history.isPending ? (
@@ -136,6 +188,8 @@ export function Thread({
               ) : (
                 <>
                   <Answer text={m.text} citations={m.citations} open={open} />
+                  {m.status === 'stopped' && <small>Generation stopped</small>}
+                  {m.status === 'error' && <small>Generation failed</small>}
                   <button
                     aria-label="Copy answer"
                     onClick={() =>
@@ -185,16 +239,13 @@ export function Thread({
               ...docs.map((d) => ({ value: d.id, label: d.filename })),
             ]}
           />
-          {!busy && previous.some((m) => m.role === 'user') && (
-            <button
-              type="button"
-              onClick={() =>
-                void send(previous.filter((m) => m.role === 'user').at(-1)?.text ?? '', true)
-              }
-            >
-              Regenerate
-            </button>
-          )}
+          {!busy &&
+            previous.at(-1)?.role === 'assistant' &&
+            previous.at(-1)?.status !== 'streaming' && (
+              <button type="button" onClick={() => void send('', previous.at(-1)?.id)}>
+                Regenerate
+              </button>
+            )}
           {busy ? (
             <button type="button" onClick={() => controller.current?.abort()}>
               <Square size={14} />

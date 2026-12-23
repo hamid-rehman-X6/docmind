@@ -25,6 +25,7 @@ export const usageLogs = pgTable(
     conversationId: uuid('conversation_id'),
     operation: usageOperation('operation').notNull(),
     model: text('model').notNull(),
+    detail: text('detail'),
     tokensIn: integer('tokens_in').notNull(),
     tokensOut: integer('tokens_out').notNull(),
     costUsd: numeric('cost_usd').notNull(),

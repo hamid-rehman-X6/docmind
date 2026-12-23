@@ -6,3 +6,8 @@ export * from './embeddings/openai.ts';
 export * from './ingestion/errors.ts';
 export * from './ingestion/process.ts';
 export * from './parsers/index.ts';
+export * from './answer/answer.ts';
+export * from './answer/config.ts';
+export * from './llm/provider.ts';
+export * from './llm/openai.ts';
+export * from './llm/fake.ts';

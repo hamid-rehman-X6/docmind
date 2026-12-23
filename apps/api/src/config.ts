@@ -1,6 +1,7 @@
 import { env } from 'node:process';
 import { storageConfigSchema, storageEnv, type StorageConfig } from '@docmind/shared';
 import { z } from 'zod';
+import { chatEnv, type ChatConfig } from './modules/chat/config.ts';
 
 export type { StorageConfig } from '@docmind/shared';
 
@@ -55,7 +56,7 @@ const configSchema = databaseConfig.extend({
     .default(1024 ** 3),
 });
 
-export type ApiConfig = z.output<typeof configSchema> & StorageConfig;
+export type ApiConfig = z.output<typeof configSchema> & StorageConfig & ChatConfig;
 
 export class InvalidConfig extends Error {}
 
@@ -77,5 +78,9 @@ export function readDatabaseUrl(source: NodeJS.ProcessEnv = env) {
 }
 
 export function readConfig(source: NodeJS.ProcessEnv = env): ApiConfig {
-  return { ...parseConfig(configSchema, source), ...readStorageConfig(source) };
+  return {
+    ...parseConfig(configSchema, source),
+    ...readStorageConfig(source),
+    ...parseConfig(chatEnv, source),
+  };
 }

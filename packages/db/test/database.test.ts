@@ -244,6 +244,7 @@ describe.skipIf(databaseUrl === undefined)('database integration', () => {
 
     await expect(replaceDocumentChunks(db, workspaceId, document.id, rows)).resolves.toBe(2);
     await expect(replaceDocumentChunks(db, workspaceId, document.id, rows)).resolves.toBe(2);
+    await updateDocumentStatus(db, workspaceId, document.id, 'indexed', null);
     const before = await searchChunksByKeyword(db, workspaceId, 'onboarding', 10);
     expect(before).toHaveLength(2);
 
@@ -263,6 +264,16 @@ describe.skipIf(databaseUrl === undefined)('database integration', () => {
     const row = chunkAt();
     await replaceDocumentChunks(db, a.workspace.id, aDocument.id, [row]);
     await replaceDocumentChunks(db, b.workspace.id, bDocument.id, [row]);
+    expect(await searchChunksByKeyword(db, a.workspace.id, 'onboarding', 10)).toEqual([]);
+    expect(await searchChunksByVector(db, a.workspace.id, row.embedding, 10)).toEqual([]);
+    await updateDocumentStatus(db, a.workspace.id, aDocument.id, 'indexed', null);
+    await updateDocumentStatus(db, b.workspace.id, bDocument.id, 'indexed', null);
+    expect(
+      await searchChunksByKeyword(db, a.workspace.id, 'onboarding', 10, [bDocument.id]),
+    ).toEqual([]);
+    expect(
+      await searchChunksByVector(db, a.workspace.id, row.embedding, 10, [bDocument.id]),
+    ).toEqual([]);
 
     await expect(
       searchChunksByVector(db, a.workspace.id, row.embedding, 10),
@@ -284,6 +295,7 @@ describe.skipIf(databaseUrl === undefined)('database integration', () => {
     const bChat = await createConversationFor(b.workspace.id, b.user.id);
     const bDocument = await upload(b.workspace.id, b.user.id);
     await replaceDocumentChunks(db, b.workspace.id, bDocument.id, [chunkAt()]);
+    await updateDocumentStatus(db, b.workspace.id, bDocument.id, 'indexed', null);
     const [bChunk] = await searchChunksByKeyword(db, b.workspace.id, 'onboarding', 1);
     if (!bChunk) throw new Error('Test chunk was not found.');
 

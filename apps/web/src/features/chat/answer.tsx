@@ -5,6 +5,48 @@ import { createLowlight, common } from 'lowlight';
 import type { ReactNode } from 'react';
 import type { Citation } from '@docmind/shared/ui';
 const highlighter = createLowlight(common);
+type HtmlNode = {
+  type: string;
+  tagName?: string;
+  value?: string;
+  children?: HtmlNode[];
+  properties?: Record<string, string>;
+};
+
+function citationLinks(citations: Citation[]) {
+  const valid = new Set(citations.map(({ index }) => String(index)));
+  return (tree: HtmlNode) => {
+    function visit(node: HtmlNode) {
+      if (node.tagName === 'code' || node.tagName === 'a' || !node.children) return;
+      node.children = node.children.flatMap((child) => {
+        if (child.type !== 'text' || !child.value) {
+          visit(child);
+          return [child];
+        }
+        const parts: HtmlNode[] = [];
+        let start = 0;
+        for (const match of child.value.matchAll(/\[(\d+)\]/g)) {
+          const index = match[1]!;
+          if (!valid.has(index)) continue;
+          parts.push(
+            { type: 'text', value: child.value.slice(start, match.index) },
+            {
+              type: 'element',
+              tagName: 'a',
+              properties: { href: '#source-' + index },
+              children: [{ type: 'text', value: index }],
+            },
+          );
+          start = match.index + match[0].length;
+        }
+        if (!parts.length) return [child];
+        parts.push({ type: 'text', value: child.value.slice(start) });
+        return parts;
+      });
+    }
+    visit(tree);
+  };
+}
 function nodes(children: ReturnType<typeof highlighter.highlight>['children']): ReactNode {
   return children.map((n, i) =>
     n.type === 'text' ? (
@@ -34,7 +76,9 @@ export function Answer({
     <Markdown
       skipHtml
       remarkPlugins={[remarkGfm]}
+      rehypePlugins={[() => citationLinks(citations)]}
       components={{
+        img: ({ alt }) => (alt ? <span>{alt}</span> : null),
         a: ({ href, children }) => {
           const c = citations.find((x) => href === '#source-' + x.index);
           return c ? (
@@ -59,9 +103,7 @@ export function Answer({
         },
       }}
     >
-      {text.replace(/\[(\d+)\](?!\()/g, (s, n) =>
-        citations.some((c) => String(c.index) === n) ? '[' + n + '](#source-' + n + ')' : s,
-      )}
+      {text}
     </Markdown>
   );
 }

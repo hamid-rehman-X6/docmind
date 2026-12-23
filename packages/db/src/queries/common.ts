@@ -18,12 +18,13 @@ export async function lockConversation(
   tx: Transaction,
   workspaceId: string,
   conversationId: string,
+  mode: 'key share' | 'update' = 'key share',
 ) {
   const [row] = await tx
     .select({ id: conversations.id })
     .from(conversations)
     .where(and(eq(conversations.workspaceId, workspaceId), eq(conversations.id, conversationId)))
-    .for('key share');
+    .for(mode);
 
   if (!row) {
     throw new Error('Conversation not found in the workspace.');

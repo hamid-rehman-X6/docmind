@@ -10,6 +10,8 @@ import { readConfig } from './config.ts';
 import { AppError, registerErrorHandlers } from './errors.ts';
 import { registerAuthRoutes } from './modules/auth/routes.ts';
 import { createIngestionQueue } from './modules/documents/queue.ts';
+import { registerChatRoutes } from './modules/chat/routes.ts';
+import type { setupChat } from './modules/chat/config.ts';
 import { registerDocumentRoutes } from './modules/documents/routes.ts';
 import { createStorage } from './modules/storage/s3.ts';
 import { registerWorkspaceRoutes } from './modules/workspaces/routes.ts';
@@ -17,7 +19,12 @@ import { createAccessTokens } from './security/access.ts';
 import { createAuthMiddleware } from './security/middleware.ts';
 import { zodValidator } from './validation.ts';
 
-type AppOptions = { env?: NodeJS.ProcessEnv; logStream?: Writable };
+type AppOptions = {
+  env?: NodeJS.ProcessEnv;
+  logStream?: Writable;
+  chat?: ReturnType<typeof setupChat>;
+  requestLimit?: number;
+};
 
 export function buildApp(options: AppOptions = {}) {
   const config = readConfig(options.env);
@@ -75,7 +82,7 @@ export function buildApp(options: AppOptions = {}) {
   app.register(helmet);
   app.register(cookie);
   app.register(rateLimit, {
-    max: 100,
+    max: options.requestLimit ?? 100,
     timeWindow: '1 minute',
     errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests.'),
   });
@@ -101,5 +108,8 @@ export function buildApp(options: AppOptions = {}) {
       prefix: '/workspaces/:workspaceId/documents',
     },
   );
+  app.register((instance) => registerChatRoutes(instance, db, config, middleware, options.chat), {
+    prefix: '/workspaces/:workspaceId',
+  });
   return app;
 }

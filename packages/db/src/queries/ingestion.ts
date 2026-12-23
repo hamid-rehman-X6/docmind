@@ -74,6 +74,7 @@ export function finishDocumentIngestion(
     await writeDocumentChunks(tx, workspaceId, documentId, input.chunks);
     await updateDocumentStatus(tx, workspaceId, documentId, 'indexed', null, {
       attempt: input.attempt,
+      embeddingModel: input.usage.model,
     });
     await insertUsageLog(tx, workspaceId, { ...input.usage, operation: 'embed' });
     return 'indexed';

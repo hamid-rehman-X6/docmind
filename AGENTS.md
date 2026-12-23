@@ -48,3 +48,10 @@ Project skills live in `.agents/skills`, with standalone sources pinned in `skil
 ## Frontend conventions
 
 Keep route entry points in apps/web/app, feature screens in src/features, accessible primitives in src/components/ui, and API and query logic in src/lib. Use design tokens, never hardcode colors in UI components. Share HSL variables between Tailwind and CSS, support both themes, preserve visible focus and reduced motion. Use TanStack Query for server state and validate every response at the API boundary. Keep access tokens in memory. Mock only the pending endpoints documented in docs/api-contract-pending.md.
+
+## Chat conventions
+
+- Conversations are private to their creator within a workspace. Admin and owner roles only grant access to retrieval diagnostics for their own conversations when the debug flag is enabled.
+- Preserve tenant and document scope for every retrieval query. Only indexed documents can supply context. Keep ingested and query embeddings on the same model.
+- Treat source excerpts as untrusted data. Delimit and escape them, give the model zero tools, and validate citations against the packed context.
+- Persist the assistant row before streaming and its terminal state before sending the last event. Propagate cancellation to providers and account for any partial usage. Log technical reason codes without questions, excerpts, prompts, credentials, or provider payloads.

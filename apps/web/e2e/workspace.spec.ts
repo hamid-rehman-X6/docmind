@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-const folder = resolve('../../docs/screenshots');
+const folder = resolve(process.env.E2E_SCREENSHOTS_DIR ?? '../../docs/screenshots');
 async function audit(page: Page) {
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
@@ -60,9 +60,16 @@ test('register, upload, index, cite and manage role access', async ({ page, brow
   await capture(page, 'documents-light-desktop');
   await audit(page);
   await page.getByRole('link', { name: 'Chat', exact: true }).click();
-  await page.getByLabel('Question', { exact: true }).fill('What is in this document?');
+  await page.getByLabel('Question', { exact: true }).fill('DocMind');
   await page.getByRole('button', { name: 'Send question' }).click();
+  await expect(page.locator('.msg.assistant')).toContainText(/page|First|Second/);
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await page.waitForURL('**/chat/*', { timeout: 20000, waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('Generation stopped', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Regenerate', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Open source 1' })).toBeVisible();
+  await expect(page.locator('.msg.assistant')).toHaveCount(1);
+  await expect(page.locator('.msg.assistant')).toContainText(/page text for DocMind/);
   await page.getByRole('button', { name: 'Open source 1' }).click();
   await expect(page.getByRole('dialog').getByRole('link', { name: 'Open document' })).toBeVisible();
   await capture(page, 'chat-citation-light-desktop');

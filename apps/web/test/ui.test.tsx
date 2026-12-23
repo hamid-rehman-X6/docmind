@@ -25,7 +25,15 @@ it('opens the referenced source', () => {
     chunkId: crypto.randomUUID(),
     documentId: crypto.randomUUID(),
   };
-  render(<Answer text="A finding [1]" citations={[c]} open={open} />);
+  render(
+    <Answer
+      text={'A finding [1] and literal `[1]`.\n\n![image caption](https://example.test/track)'}
+      citations={[c]}
+      open={open}
+    />,
+  );
+  expect(screen.getByText('[1]', { selector: 'code' })).toBeDefined();
+  expect(screen.queryByRole('img')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open source 1' }));
   expect(open).toHaveBeenCalledWith(c);
 });

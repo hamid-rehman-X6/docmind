@@ -1,6 +1,6 @@
 # DocMind
 
-DocMind is a workspace for uploading documents, following indexing progress, and asking questions with citations. Authentication, memberships, and indexing use the real API. Chat and analytics use the development preview contracts described in [pending APIs](docs/api-contract-pending.md).
+DocMind is a workspace for uploading documents, following indexing progress, and asking questions with citations. The local chat provider quotes retrieved excerpts. Queue administration is available as a [development preview](docs/api-contract-pending.md).
 
 ![DocMind landing page](docs/screenshots/landing-light-1280.png)
 

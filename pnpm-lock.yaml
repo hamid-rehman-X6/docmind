@@ -41,6 +41,9 @@ importers:
       '@docmind/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@docmind/rag':
+        specifier: workspace:*
+        version: link:../../packages/rag
       '@docmind/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -75,9 +78,6 @@ importers:
       '@docmind/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@docmind/rag':
-        specifier: workspace:*
-        version: link:../../packages/rag
       '@types/node':
         specifier: ^22.18.0
         version: 22.20.8

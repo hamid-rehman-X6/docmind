@@ -45,7 +45,7 @@ export function addMessage(
 ) {
   const message = newMessage.parse(input);
   return db.transaction(async (tx) => {
-    await lockConversation(tx, workspaceId, conversationId);
+    await lockConversation(tx, workspaceId, conversationId, 'update');
 
     if (message.citations?.length) {
       const ids = [...new Set(message.citations.map((citation) => citation.chunkId))];
@@ -68,7 +68,12 @@ export function addMessage(
       .insert(messages)
       .values({ ...message, workspaceId, conversationId })
       .returning();
-    return inserted(row);
+    const saved = inserted(row);
+    await tx
+      .update(conversations)
+      .set({ lastMessageAt: saved.createdAt })
+      .where(and(eq(conversations.workspaceId, workspaceId), eq(conversations.id, conversationId)));
+    return saved;
   });
 }
 

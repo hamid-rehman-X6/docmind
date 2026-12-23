@@ -1,6 +1,6 @@
-import { and, eq, gte, lt, sum } from 'drizzle-orm';
+import { and, count, eq, gte, lt, sql, sum } from 'drizzle-orm';
 import type { Database } from '../client.ts';
-import { usageLogs, type NewUsageLog } from '../schema/index.ts';
+import { chunks, documents, usageLogs, type NewUsageLog } from '../schema/index.ts';
 import { usageLogInsertSchema } from '../validation.ts';
 import { inserted, lockConversation, type Transaction } from './common.ts';
 
@@ -10,6 +10,7 @@ export type RecordUsageInput = Pick<
   | 'conversationId'
   | 'operation'
   | 'model'
+  | 'detail'
   | 'tokensIn'
   | 'tokensOut'
   | 'costUsd'
@@ -21,6 +22,7 @@ const newUsageLog = usageLogInsertSchema.pick({
   conversationId: true,
   operation: true,
   model: true,
+  detail: true,
   tokensIn: true,
   tokensOut: true,
   costUsd: true,
@@ -70,4 +72,47 @@ export async function getMonthlyTokenUsage(
   const tokensIn = Number(usage?.tokensIn ?? 0);
   const tokensOut = Number(usage?.tokensOut ?? 0);
   return { tokensIn, tokensOut, totalTokens: tokensIn + tokensOut };
+}
+
+export function getUsageSummary(
+  db: Database,
+  workspaceId: string,
+  from: Date,
+  to: Date,
+  groupBy: 'day' | 'operation' | 'model',
+) {
+  const key =
+    groupBy === 'day'
+      ? sql<string>`to_char(${usageLogs.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`
+      : groupBy === 'operation'
+        ? usageLogs.operation
+        : usageLogs.model;
+  return db
+    .select({
+      key,
+      tokens: sql<string>`sum(${usageLogs.tokensIn}::bigint + ${usageLogs.tokensOut})`,
+      cost: sum(usageLogs.costUsd),
+    })
+    .from(usageLogs)
+    .where(
+      and(
+        eq(usageLogs.workspaceId, workspaceId),
+        gte(usageLogs.createdAt, from),
+        lt(usageLogs.createdAt, to),
+      ),
+    )
+    .groupBy(key)
+    .orderBy(key);
+}
+
+export async function countIndexedChunks(db: Database, workspaceId: string) {
+  const [row] = await db
+    .select({ count: count() })
+    .from(chunks)
+    .innerJoin(
+      documents,
+      and(eq(documents.workspaceId, chunks.workspaceId), eq(documents.id, chunks.documentId)),
+    )
+    .where(and(eq(chunks.workspaceId, workspaceId), eq(documents.status, 'indexed')));
+  return row?.count ?? 0;
 }

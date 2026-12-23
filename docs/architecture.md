@@ -1,6 +1,6 @@
 # DocMind architecture
 
-The monorepo provides the web entry point, local services, database layer, authentication and workspace API, and document ingestion worker. The query flow describes planned work.
+The monorepo provides the web app, workspace API, ingestion worker, and streamed document chat.
 
 ## Database
 
@@ -44,12 +44,50 @@ Deletion removes the object first. If storage deletion fails, the API logs the e
 
 ## Query
 
-`retrieve → rerank → LLM → stream with citations`
+Conversations are private to their creators. PostgreSQL admits a stream under the workspace row lock after checking the current monthly quota and the number of active streams. The per-user request limit uses Fastify's store in each API process.
 
-The API authorizes the requested workspace, retrieves candidate chunks within that workspace, and reranks them for the question. It supplies the selected excerpts and their source metadata to the LLM, then streams the answer and citations to the web app.
+```mermaid
+sequenceDiagram
+    participant Web
+    participant API
+    participant DB as PostgreSQL
+    participant RAG
+    participant Provider
+    Web->>API: Submit question
+    API->>DB: Check admission and persist messages
+    API-->>Web: SSE start with assistant ID
+    API->>RAG: Run answer generator
+    RAG->>DB: Load bounded history
+    opt Rewrite enabled and history exists
+        RAG->>Provider: Rewrite query
+    end
+    RAG->>Provider: Embed query
+    par Vector search
+        RAG->>DB: Rank scoped indexed chunks by cosine similarity
+    and Keyword search
+        RAG->>DB: Rank scoped indexed keyword matches
+    end
+    RAG->>RAG: Fuse ranks, gate relevance and pack numbered sources
+    opt Relevant sources found
+        RAG->>Provider: Generate from escaped source excerpts
+        Provider-->>RAG: Answer deltas and usage
+    end
+    RAG-->>API: Stream deltas
+    API-->>Web: Token frames
+    API->>DB: Persist terminal state and usage
+    API-->>Web: Citations and done, or error
+```
+
+The hybrid search scores workspace-scoped indexed chunks with English PostgreSQL full-text ranking and exact cosine similarity. Both searches honor the optional document filter. New ingestion records its embedding model. The migration fills the model for older indexed documents where the workspace has a single recorded ingestion model. Documents with unknown model history remain searchable by keyword. Reindex those documents with the current model to include them in vector retrieval.
+
+The defaults are 20 vector and 20 keyword candidates, k=60 for reciprocal rank fusion, 6 context chunks, and 4,400 context tokens. A keyword match or cosine similarity of 0.35 admits the candidates. Rewrite uses up to 12 recent completed messages within 1,600 tokens and falls back to the original question on failure. Generation defaults to 800 output tokens. The model receives escaped source blocks and no tools. Citation parsing removes invalid markers from the persisted answer and preserves code. [.env.example](../.env.example)
+
+Chat allows 20 requests per user per minute and two active streams per workspace by default. The quota check uses recorded usage at admission. In-flight calls can finish above the quota, and later calls are rejected until the UTC monthly reset. The API records query embedding, rewrite, and answer usage separately. It estimates partial token counts when a canceled stream lacks provider usage. OpenAI transient failures retry only before the first delta. [OpenAI Chat API](https://developers.openai.com/api/reference/resources/chat)
+
+A disconnected client aborts the provider and leaves a stopped partial answer. A provider failure leaves an error state and logs a reason code. The default deadline is 90 seconds. Admission can recover stale streaming rows after ten minutes if an API process exits unexpectedly. Debug scores and timings require server opt-in and an explicit request by the admin or owner who created the conversation. [Chat API](api.md#chat)
 
 ## Frontend
 
 The Next App Router serves the public site and the protected workspace shell. The Next proxy uses the presence of the HttpOnly refresh cookie for navigation. The API remains authoritative for every permission check. A narrow auth route handler adapts the cookie path for same-site refresh and page navigation. The typed fetch client coalesces refresh calls and retries unauthorized requests once. TanStack Query keys include workspace paths. Digital document transfers use Web Crypto or an incremental SHA-256 implementation, direct signed PUTs with XMLHttpRequest progress, and conditional status polling.
 
-Pending chat, usage, queue and chunk endpoints use MSW with the contracts in [api-contract-pending.md](api-contract-pending.md). Set NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS=false to exercise a real implementation. The public landing preview is an illustrative product example. UI research, tokens and dependencies are recorded in [ui-plan.md](ui-plan.md).
+Only queue administration uses the pending MSW preview. Disable it with `NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS=false`. Chat passes SSE through the Next.js API rewrite. [Pending APIs](api-contract-pending.md) The public landing preview is an illustrative product example. UI research, tokens and dependencies are recorded in [ui-plan.md](ui-plan.md).

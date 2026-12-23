@@ -5,8 +5,10 @@
 - [x] Upload documents to S3
 - [x] Queue worker pipeline for parsing, chunking, embedding, and storage
 - [x] Next.js frontend, workspace screens, pending API previews and browser accessibility tests
-- [ ] Chat with streamed answers and citations
-- [ ] Hybrid search and reranking
-- [ ] Rate limits and usage logging
+- [x] Chat with streamed answers and citations
+- [x] Hybrid keyword and vector retrieval
+- [x] Chat rate limits, workspace quota, and usage logging
+- [x] Chunk preview and usage summary APIs
+- [ ] Retrieval reranking
 - [ ] Evaluation harness
 - [ ] Deployment

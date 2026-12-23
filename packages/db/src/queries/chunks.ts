@@ -1,4 +1,4 @@
-import { and, cosineDistance, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, cosineDistance, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { Database } from '../client.ts';
 import { chunks, documents, type NewChunk } from '../schema/index.ts';
 import { chunkInsertSchema, embeddingSchema } from '../validation.ts';
@@ -63,14 +63,29 @@ export function searchChunksByVector(
   workspaceId: string,
   embedding: number[],
   limit: number,
+  documentIds?: string[],
+  embeddingModel?: string,
 ) {
   const distance = cosineDistance(chunks.embedding, embeddingSchema.parse(embedding));
-  return db
-    .select({ ...getTableColumns(chunks), distance })
-    .from(chunks)
-    .where(eq(chunks.workspaceId, workspaceId))
-    .orderBy(distance)
-    .limit(positiveLimit.parse(limit));
+  return (
+    db
+      .select({
+        ...retrievalColumns,
+        distance: sql<number>`${distance}`,
+        similarity: sql<number>`1 - (${distance})`,
+      })
+      .from(chunks)
+      .innerJoin(documents, documentJoin)
+      .where(
+        and(
+          indexedScope(workspaceId, documentIds),
+          embeddingModel ? eq(documents.embeddingModel, embeddingModel) : undefined,
+        ),
+      )
+      // Score the already scoped candidates exactly so other tenants cannot exhaust an ANN scan.
+      .orderBy(sql`(${distance}) + 0`, chunks.id)
+      .limit(positiveLimit.parse(limit))
+  );
 }
 
 export function searchChunksByKeyword(
@@ -78,14 +93,75 @@ export function searchChunksByKeyword(
   workspaceId: string,
   queryText: string,
   limit: number,
+  documentIds?: string[],
 ) {
   // PostgreSQL full-text expressions use parameters and the same configuration as search_vector.
   const query = sql`plainto_tsquery('english', ${queryText})`;
   const rank = sql<number>`ts_rank(${chunks.searchVector}, ${query})`;
   return db
-    .select({ ...getTableColumns(chunks), rank })
+    .select({ ...retrievalColumns, rank })
     .from(chunks)
-    .where(and(eq(chunks.workspaceId, workspaceId), sql`${chunks.searchVector} @@ ${query}`))
+    .innerJoin(documents, documentJoin)
+    .where(and(indexedScope(workspaceId, documentIds), sql`${chunks.searchVector} @@ ${query}`))
     .orderBy(desc(rank), chunks.id)
     .limit(positiveLimit.parse(limit));
+}
+
+const documentJoin = and(
+  eq(documents.workspaceId, chunks.workspaceId),
+  eq(documents.id, chunks.documentId),
+);
+const retrievalColumns = {
+  id: chunks.id,
+  documentId: chunks.documentId,
+  workspaceId: chunks.workspaceId,
+  filename: documents.filename,
+  content: chunks.content,
+  pageNumber: chunks.pageNumber,
+  sectionHeading: chunks.sectionHeading,
+  tokenCount: chunks.tokenCount,
+};
+function indexedScope(workspaceId: string, documentIds?: string[]) {
+  return and(
+    eq(chunks.workspaceId, workspaceId),
+    eq(documents.status, 'indexed'),
+    documentIds ? inArray(chunks.documentId, documentIds) : undefined,
+  );
+}
+
+export async function listChunksForDocument(
+  db: Database,
+  workspaceId: string,
+  documentId: string,
+  page: { limit: number; cursor?: number },
+) {
+  const [document] = await db
+    .select({ status: documents.status })
+    .from(documents)
+    .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, documentId)));
+  if (!document) return;
+  const rows = await db
+    .select({
+      content: chunks.content,
+      page: chunks.pageNumber,
+      heading: chunks.sectionHeading,
+      tokenCount: chunks.tokenCount,
+      position: chunks.chunkIndex,
+    })
+    .from(chunks)
+    .innerJoin(documents, documentJoin)
+    .where(
+      and(
+        indexedScope(workspaceId, [documentId]),
+        page.cursor === undefined ? undefined : gt(chunks.chunkIndex, page.cursor),
+      ),
+    )
+    .orderBy(chunks.chunkIndex)
+    .limit(page.limit + 1);
+  return {
+    chunks: rows
+      .slice(0, page.limit)
+      .map(({ content, page, heading, tokenCount }) => ({ content, page, heading, tokenCount })),
+    nextCursor: rows.length > page.limit ? String(rows[page.limit - 1]!.position) : null,
+  };
 }
