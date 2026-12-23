@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@docmind/config": "workspace:*",
+    "@docmind/rag": "workspace:*",
     "@types/node": "^22.18.0",
     "vitest": "^4.0.0"
   }

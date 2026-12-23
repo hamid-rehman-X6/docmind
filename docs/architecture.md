@@ -1,6 +1,6 @@
 # DocMind architecture
 
-The monorepo provides the web and worker entry points, local services, a database layer, and the authentication and workspace API. The ingestion and query flows below describe the planned product.
+The monorepo provides the web entry point, local services, database layer, authentication and workspace API, and document ingestion worker. The query flow describes planned work.
 
 ## Database
 
@@ -25,7 +25,20 @@ Workspace routes check membership and attach the authorized workspace ID and rol
 
 The client asks the API for an upload URL. The API checks membership, locks the workspace while reserving document count and bytes, and creates a `pending_upload` row with a server-generated object key. The client PUTs the file directly to MinIO or AWS S3. The signed request binds the expected content type, length, and SHA-256 checksum. It also requires `If-None-Match: *` to prevent replacement while the object exists.
 
-The client calls `complete` after PUT succeeds. The API verifies the object's size, type, and any stored SHA-256 checksum with HEAD. It then commits `queued` and publishes to BullMQ using the document ID as the job ID. A separate database timestamp records successful dispatch. If Redis is unavailable, repeating `complete` or the in-progress `retry` resumes dispatch without changing the job ID. The worker milestone will fetch, verify the byte hash, parse, chunk, embed, and store the contents in PostgreSQL. A future consumer should re-read the workspace-scoped document and skip jobs whose rows have been deleted.
+The client calls `complete` after PUT succeeds. The API verifies the object's size, type, and any stored SHA-256 checksum with HEAD. It then commits `queued` and publishes `{ documentId, workspaceId }` to BullMQ using the document ID as the job ID. A separate database timestamp records successful dispatch. If Redis is unavailable, repeating `complete` or the in-progress `retry` resumes dispatch without changing the job ID.
+
+The worker reloads the document using both IDs, increments the attempt counter, and downloads the object with a byte limit. It verifies the SHA-256 hash before handing the bytes to the parser. PDF extraction preserves real page numbers. DOCX, plain text, and Markdown each use a single logical page. OCR is future work. Extracted text is normalized and chunked with `cl100k_base`, targeting 600 tokens and 100 tokens of overlap within a page. The hard ceiling is 800 tokens per chunk.
+
+`pending_upload → queued → parsing → chunking → embedding → indexed`
+
+- While `parsing`, the worker extracts text within the page, character, memory, and time limits. It records the page count when moving to `chunking`.
+- Before `embedding`, the worker checks the estimated token count against the workspace's monthly quota. It updates BullMQ progress after each embedding batch. BullMQ renews the processing lock while the worker runs.
+- A PostgreSQL transaction rechecks actual token usage under a workspace lock, replaces the chunks, marks the document `indexed`, and records usage. An attempt guard prevents an older delivery from committing over a newer one. Missing and already indexed documents are acknowledged without work. Concurrent embedding requests can incur provider charges before a commit discovers that quota has been consumed.
+- Permanent failures such as an invalid file, a hash mismatch, a limit violation, or an invalid embedding mark the document `failed` immediately. The worker tells BullMQ to stop retrying and stores a safe error message. Transient failures retain their stage between attempts and get the queue's exponential backoff. The last attempt sets `failed` with a generic message. The workspace retry endpoint can move a failed document back to `queued`.
+
+Local development defaults to deterministic fake embeddings. Run `pnpm worker:start` with the API and Docker services running, or use `pnpm dev` to start all apps. Use `pnpm queue:failed` to inspect up to 100 failed jobs and `pnpm queue:failed -- --retry <jobId>` to requeue one. To use OpenAI for new ingestion, set `EMBEDDING_PROVIDER=openai` and `OPENAI_API_KEY` in the local `.env`, then restart the worker. The OpenAI provider sends chunk text to OpenAI and uses `text-embedding-3-small`. Existing stored embeddings stay with their original provider.
+
+The `.env.example` file lists all runtime limits. Defaults are 25 MiB per file, 500 pages, 1 million extracted characters, a 30-second parse deadline, 1,000 chunks per document, 64 inputs per embedding batch, two concurrent jobs, and a 60-second graceful shutdown deadline.
 
 Deletion removes the object first. If storage deletion fails, the API logs the error category, returns `503`, and retains the row for retry. If the object deletion succeeds and the database commit fails, repeating DELETE reconciles the row because S3 deletion is idempotent. The database records recently deleted keys for a second cleanup pass one minute after the signed PUT expires. `pnpm cleanup:uploads` removes expired pending rows and their objects and revisits those deleted keys. It processes up to 100 of each per invocation and will become a repeatable BullMQ job later. Workspace deletion currently cascades database rows. Workspace-wide object cleanup remains a storage lifecycle task.
 
@@ -34,3 +47,9 @@ Deletion removes the object first. If storage deletion fails, the API logs the e
 `retrieve → rerank → LLM → stream with citations`
 
 The API authorizes the requested workspace, retrieves candidate chunks within that workspace, and reranks them for the question. It supplies the selected excerpts and their source metadata to the LLM, then streams the answer and citations to the web app.
+
+## Frontend
+
+The Next App Router serves the public site and the protected workspace shell. The Next proxy uses the presence of the HttpOnly refresh cookie for navigation. The API remains authoritative for every permission check. A narrow auth route handler adapts the cookie path for same-site refresh and page navigation. The typed fetch client coalesces refresh calls and retries unauthorized requests once. TanStack Query keys include workspace paths. Digital document transfers use Web Crypto or an incremental SHA-256 implementation, direct signed PUTs with XMLHttpRequest progress, and conditional status polling.
+
+Pending chat, usage, queue and chunk endpoints use MSW with the contracts in [api-contract-pending.md](api-contract-pending.md). Set NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS=false to exercise a real implementation. The public landing preview is an illustrative product example. UI research, tokens and dependencies are recorded in [ui-plan.md](ui-plan.md).

@@ -1,8 +1,10 @@
 {
   "extends": "@docmind/config/tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "types": ["node"],
+    "customConditions": ["docmind-source"],
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["src"]
 }

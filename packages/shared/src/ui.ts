@@ -1,0 +1,109 @@
+import { z } from 'zod';
+export const id = z.uuid(),
+  name = z.string().trim().min(1).max(120),
+  role = z.enum(['owner', 'admin', 'member']);
+export const login = z.object({ email: z.email(), password: z.string().min(1).max(1024) });
+export const register = login.extend({
+  name,
+  workspaceName: name,
+  password: z.string().min(10).max(1024),
+});
+export const user = z.object({ id, name, email: z.email() });
+export const workspace = z.object({
+  id,
+  name,
+  slug: z.string(),
+  plan: z.string(),
+  monthlyTokenQuota: z.number(),
+  role,
+});
+export const me = z.object({ user, workspaces: z.array(workspace) });
+export const member = z.object({ userId: id, name, email: z.email(), role });
+export const statuses = [
+  'pending_upload',
+  'queued',
+  'parsing',
+  'chunking',
+  'embedding',
+  'indexed',
+  'failed',
+] as const;
+export const documentSchema = z.object({
+  id,
+  filename: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number(),
+  status: z.enum(statuses),
+  pageCount: z.number().nullable(),
+  errorMessage: z.string().nullable(),
+  attempts: z.number(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export const documents = z.object({
+  documents: z.array(documentSchema),
+  page: z.number(),
+  limit: z.number(),
+  hasMore: z.boolean(),
+});
+export const upload = z.object({
+  documentId: id,
+  uploadUrl: z.url(),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: z.string(),
+});
+export const citation = z.object({
+  index: z.int().positive(),
+  chunkId: id,
+  documentId: id,
+  filename: z.string(),
+  page: z.number().nullable(),
+  snippet: z.string(),
+});
+export const message = z.object({
+  id,
+  role: z.enum(['user', 'assistant']),
+  text: z.string(),
+  citations: citation.array(),
+});
+export const conversation = z.object({ id, title: name });
+export const prompt = z.object({
+  text: z.string().trim().min(1).max(8000),
+  documentId: id.optional(),
+  regenerate: z.boolean().optional(),
+});
+export const streamEvent = z.discriminatedUnion('event', [
+  z.object({ event: z.literal('token'), data: z.object({ text: z.string() }) }),
+  z.object({ event: z.literal('citations'), data: citation.array() }),
+  z.object({
+    event: z.literal('done'),
+    data: z.object({ messageId: id, tokensIn: z.number(), tokensOut: z.number() }),
+  }),
+  z.object({
+    event: z.literal('error'),
+    data: z.object({ code: z.string(), message: z.string() }),
+  }),
+]);
+export const usage = z.object({
+  tokens: z.number(),
+  cost: z.number(),
+  chunks: z.number(),
+  daily: z.array(z.object({ date: z.string(), tokens: z.number() })),
+  operations: z.record(z.string(), z.number()),
+  models: z.record(z.string(), z.number()),
+});
+export const job = z.object({
+  id,
+  state: z.enum(['queued', 'active', 'failed', 'completed']),
+  name: z.string(),
+});
+export const queue = z.object({
+  waiting: z.number(),
+  active: z.number(),
+  failed: z.number(),
+  jobs: job.array(),
+});
+export type Workspace = z.infer<typeof workspace>;
+export type Doc = z.infer<typeof documentSchema>;
+export type Citation = z.infer<typeof citation>;
+export type Message = z.infer<typeof message>;

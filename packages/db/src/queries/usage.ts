@@ -2,7 +2,7 @@ import { and, eq, gte, lt, sum } from 'drizzle-orm';
 import type { Database } from '../client.ts';
 import { usageLogs, type NewUsageLog } from '../schema/index.ts';
 import { usageLogInsertSchema } from '../validation.ts';
-import { inserted, lockConversation } from './common.ts';
+import { inserted, lockConversation, type Transaction } from './common.ts';
 
 export type RecordUsageInput = Pick<
   NewUsageLog,
@@ -28,20 +28,30 @@ const newUsageLog = usageLogInsertSchema.pick({
 });
 
 export function recordUsage(db: Database, workspaceId: string, input: RecordUsageInput) {
-  const usage = newUsageLog.parse(input);
-  return db.transaction(async (tx) => {
-    if (usage.conversationId) {
-      await lockConversation(tx, workspaceId, usage.conversationId);
-    }
-    const [row] = await tx
-      .insert(usageLogs)
-      .values({ ...usage, workspaceId })
-      .returning();
-    return inserted(row);
-  });
+  return db.transaction((tx) => insertUsageLog(tx, workspaceId, input));
 }
 
-export async function getMonthlyTokenUsage(db: Database, workspaceId: string, now = new Date()) {
+export async function insertUsageLog(
+  tx: Transaction,
+  workspaceId: string,
+  input: RecordUsageInput,
+) {
+  const usage = newUsageLog.parse(input);
+  if (usage.conversationId) {
+    await lockConversation(tx, workspaceId, usage.conversationId);
+  }
+  const [row] = await tx
+    .insert(usageLogs)
+    .values({ ...usage, workspaceId })
+    .returning();
+  return inserted(row);
+}
+
+export async function getMonthlyTokenUsage(
+  db: Pick<Database, 'select'>,
+  workspaceId: string,
+  now = new Date(),
+) {
   const year = now.getUTCFullYear();
   const month = now.getUTCMonth();
   const start = new Date(Date.UTC(year, month, 1));

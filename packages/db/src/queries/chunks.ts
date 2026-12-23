@@ -2,7 +2,7 @@ import { and, cosineDistance, desc, eq, getTableColumns, sql } from 'drizzle-orm
 import type { Database } from '../client.ts';
 import { chunks, documents, type NewChunk } from '../schema/index.ts';
 import { chunkInsertSchema, embeddingSchema } from '../validation.ts';
-import { positiveLimit } from './common.ts';
+import { positiveLimit, type Transaction } from './common.ts';
 
 export type DocumentChunkInput = Pick<
   NewChunk,
@@ -20,14 +20,29 @@ const newChunk = chunkInsertSchema.pick({
 
 const insertBatchSize = 500;
 
-export function replaceDocumentChunks(
-  db: Database,
+export async function writeDocumentChunks(
+  tx: Transaction,
   workspaceId: string,
   documentId: string,
   replacements: readonly DocumentChunkInput[],
 ) {
   const rows = replacements.map((chunk) => ({ ...newChunk.parse(chunk), workspaceId, documentId }));
 
+  await tx
+    .delete(chunks)
+    .where(and(eq(chunks.workspaceId, workspaceId), eq(chunks.documentId, documentId)));
+  for (let index = 0; index < rows.length; index += insertBatchSize) {
+    await tx.insert(chunks).values(rows.slice(index, index + insertBatchSize));
+  }
+  return rows.length;
+}
+
+export function replaceDocumentChunks(
+  db: Database,
+  workspaceId: string,
+  documentId: string,
+  replacements: readonly DocumentChunkInput[],
+) {
   return db.transaction(async (tx) => {
     // Serialize replacements for the same document, including when it has no chunks yet.
     const [document] = await tx
@@ -39,14 +54,7 @@ export function replaceDocumentChunks(
       throw new Error('Document not found in the workspace.');
     }
 
-    await tx
-      .delete(chunks)
-      .where(and(eq(chunks.workspaceId, workspaceId), eq(chunks.documentId, documentId)));
-
-    for (let index = 0; index < rows.length; index += insertBatchSize) {
-      await tx.insert(chunks).values(rows.slice(index, index + insertBatchSize));
-    }
-    return rows.length;
+    return writeDocumentChunks(tx, workspaceId, documentId, replacements);
   });
 }
 

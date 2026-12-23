@@ -1,20 +1,23 @@
-import { Worker } from 'bullmq';
+import { readWorkerConfig } from './config.ts';
+import { startIngestionWorker } from './worker.ts';
 
-const redisUrl = process.env.REDIS_URL;
-if (!redisUrl) {
-  throw new Error('Set REDIS_URL in the root .env or the shell environment.');
+try {
+  const config = readWorkerConfig();
+  const runner = startIngestionWorker(config);
+  async function shutdown() {
+    try {
+      if (!(await runner.close())) process.exit(1);
+    } catch {
+      process.exit(1);
+    }
+  }
+  process.once('SIGINT', () => void shutdown());
+  process.once('SIGTERM', () => void shutdown());
+} catch (error) {
+  const message =
+    error instanceof Error && error.message.startsWith('Invalid worker configuration')
+      ? error.message
+      : 'DocMind worker could not start.';
+  console.error(JSON.stringify({ level: 'error', stage: 'startup', message }));
+  process.exitCode = 1;
 }
-
-const worker = new Worker<unknown, string>(
-  'docmind-hello',
-  async () => 'Hello from DocMind worker',
-  {
-    connection: { url: redisUrl },
-  },
-);
-
-worker.on('error', (error) => console.error(error));
-worker.once('ready', () => console.log('DocMind worker is ready'));
-
-process.once('SIGINT', () => void worker.close());
-process.once('SIGTERM', () => void worker.close());

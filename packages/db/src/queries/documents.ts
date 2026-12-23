@@ -198,16 +198,23 @@ export function clearUploadDeletion(db: Database, workspaceId: string, documentI
 }
 
 export async function updateDocumentStatus(
-  db: Database,
+  db: Pick<Database, 'update'>,
   workspaceId: string,
   documentId: string,
   status: DocumentStatus,
   errorMessage?: string | null,
+  progress?: { attempt: number; pageCount?: number },
 ) {
   const [document] = await db
     .update(documents)
-    .set({ status, errorMessage: errorMessage ?? null })
-    .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, documentId)))
+    .set({ status, errorMessage: errorMessage ?? null, pageCount: progress?.pageCount })
+    .where(
+      and(
+        eq(documents.workspaceId, workspaceId),
+        eq(documents.id, documentId),
+        progress && eq(documents.attempts, progress.attempt),
+      ),
+    )
     .returning();
   return document;
 }

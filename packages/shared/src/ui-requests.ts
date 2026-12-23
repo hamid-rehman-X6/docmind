@@ -1,0 +1,24 @@
+import { z } from 'zod';
+import { name, id, role } from './ui.ts';
+export const workspaceNameRequest = z.strictObject({ name });
+export const deleteWorkspaceRequest = z.strictObject({ confirmName: name });
+export const addMemberRequest = z.strictObject({ email: z.email(), role });
+export const changeRoleRequest = z.strictObject({ role });
+export const titleRequest = z.strictObject({ title: name });
+export const usageRange = z.object({ days: z.enum(['7', '30']).default('30') });
+export const documentUploadRequest = z.strictObject({
+  filename: z.string().trim().min(1).max(255),
+  mimeType: z.enum([
+    'application/pdf',
+    'text/plain',
+    'text/markdown',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ]),
+  sizeBytes: z.int().positive(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export const apiFailure = z.object({
+  error: z.object({ code: z.string(), message: z.string(), documentId: id.optional() }),
+});
+export const downloadTicket = z.object({ downloadUrl: z.url(), expiresIn: z.number().positive() });
+export const loginResponse = z.object({ accessToken: z.string().min(1) });

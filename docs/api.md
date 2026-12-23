@@ -112,7 +112,7 @@ The accepted MIME types are `application/pdf`, `text/plain`, `text/markdown`, an
 }
 ```
 
-Complete returns `400` for a missing, expired, or mismatched upload. If Redis is unavailable it returns `503`, and the client can repeat the call. The worker will re-verify the byte hash before parsing, including when storage omits a checksum from HEAD. Delete returns `503` if S3 fails and keeps the document row for retry.
+Complete returns `400` for a missing, expired, or mismatched upload. If Redis is unavailable it returns `503`, and the client can repeat the call. The worker verifies the byte hash before parsing, including when storage omits a checksum from HEAD. Delete returns `503` if S3 fails and keeps the document row for retry.
 
 ### Upload a file with curl
 
@@ -135,12 +135,12 @@ curl -fsS --upload-file "$file" "$url" \
   -H 'Content-Type: text/plain' -H "Content-Length: $size" \
   -H 'If-None-Match: *' -H "x-amz-checksum-sha256: $checksum"
 curl -fsS -X POST "$docs/$id/complete" -H "Authorization: Bearer $access"
-curl -fsS "$docs?status=queued&page=1&limit=20" -H "Authorization: Bearer $access"
+curl -fsS "$docs/$id" -H "Authorization: Bearer $access"
 ```
 
 ### Storage and browser configuration
 
-Local development uses MinIO at `S3_ENDPOINT=http://127.0.0.1:9000` with `S3_FORCE_PATH_STYLE=true`. Set `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` in the root `.env`. The API accepts the previous local credential names as aliases. In production, leave `S3_ENDPOINT` blank for AWS S3, set `S3_FORCE_PATH_STYLE=false`, and provision a private bucket in `S3_REGION`. Leave both credential values unset to use the AWS credential provider chain. Set `REDIS_URL` for BullMQ and match `QUEUE_PREFIX` (default `bull`) between producers and future consumers.
+Local development uses MinIO at `S3_ENDPOINT=http://127.0.0.1:9000` with `S3_FORCE_PATH_STYLE=true`. Set `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` in the root `.env`. The API and worker accept the previous local credential names as aliases. In production, leave `S3_ENDPOINT` blank for AWS S3, set `S3_FORCE_PATH_STYLE=false`, and provision a private bucket in `S3_REGION`. Leave both credential values unset to use the AWS credential provider chain. Set `REDIS_URL` and `QUEUE_PREFIX` (default `bull`) to the same values in the API and worker.
 
 MinIO Community uses the Compose `MINIO_API_CORS_ALLOW_ORIGIN` setting. AWS S3 needs a bucket CORS rule like this, with your frontend origin. For browser PUT, send the returned content type, conditional header, and checksum. The browser sets the signed `Content-Length` from the `File` body automatically.
 

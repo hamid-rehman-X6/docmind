@@ -8,7 +8,9 @@
       "docmind-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./ui": "./src/ui.ts",
+    "./ui-requests": "./src/ui-requests.ts"
   },
   "scripts": {
     "build": "tsc",

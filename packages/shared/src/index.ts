@@ -11,3 +11,4 @@ export {
   ingestionJobOptions,
   type IngestionJob,
 } from './queues.ts';
+export { storageConfigSchema, storageEnv, type StorageConfig } from './storage-config.ts';

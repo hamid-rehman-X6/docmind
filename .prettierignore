@@ -12,3 +12,8 @@ next-env.d.ts
 # Local environment files
 .env
 .env.*
+
+# Vendored agent instructions and local tooling
+/.agents/
+/.codex/
+/.cache/

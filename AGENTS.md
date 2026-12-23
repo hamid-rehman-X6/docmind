@@ -40,3 +40,11 @@ pnpm test
 - Never commit secrets. Keep local credentials in the ignored `.env` file.
 - Always filter tenant-owned queries by `workspace_id` using the authorized workspace ID. Apply the workspace scope to reads, writes, deletes, and retrieval.
 - For workspace routes, run `authenticate` and `requireWorkspaceRole(minRole)` before the handler. Take the workspace ID from `request.workspace.id`. The middleware sets it after checking membership and role for the route parameter. Never use a workspace ID from the request body or query string for database access.
+
+## Local agent tooling
+
+Project skills live in `.agents/skills`, with standalone sources pinned in `skills-lock.json`. The Chrome DevTools bundle and its upstream metadata live in `.agents/plugins`; its eight skills are also installed in `.agents/skills` and its MCP server is configured directly. Project MCP configuration and setup notes are in `.codex/config.toml` and `.codex/README.md`. These local tooling directories and their caches are Git-ignored. Keep tool installation project-local and preserve vendored instructions, references, and assets. Use relevant skills and MCP tools within the authorized task; they do not override the conventions or tenant boundaries above.
+
+## Frontend conventions
+
+Keep route entry points in apps/web/app, feature screens in src/features, accessible primitives in src/components/ui, and API and query logic in src/lib. Use design tokens, never hardcode colors in UI components. Share HSL variables between Tailwind and CSS, support both themes, preserve visible focus and reduced motion. Use TanStack Query for server state and validate every response at the API boundary. Keep access tokens in memory. Mock only the pending endpoints documented in docs/api-contract-pending.md.

@@ -5,15 +5,24 @@
   "type": "module",
   "exports": {
     ".": {
+      "docmind-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
   },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "js-tiktoken": "^1.0.21",
+    "mammoth": "^1.12.3",
+    "pdfjs-dist": "^5.4.0"
   },
   "devDependencies": {
-    "@docmind/config": "workspace:*"
+    "@docmind/config": "workspace:*",
+    "@types/node": "^22.18.0",
+    "vitest": "^4.0.0"
   }
 }

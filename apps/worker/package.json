@@ -4,12 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
-    "build": "tsc",
+    "dev": "node --conditions=docmind-source --watch --env-file-if-exists=../../.env src/index.ts",
+    "start": "node --conditions=docmind-source --env-file-if-exists=../../.env src/index.ts",
+    "queue:failed": "node --conditions=docmind-source --env-file-if-exists=../../.env src/failed.ts",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "bullmq": "^5.67.0"
+    "@aws-sdk/client-s3": "^3.0.0",
+    "@docmind/db": "workspace:*",
+    "@docmind/rag": "workspace:*",
+    "@docmind/shared": "workspace:*",
+    "bullmq": "^5.67.0",
+    "pino": "^10.4.0",
+    "zod": "^4.3.0"
   },
   "devDependencies": {
     "@docmind/config": "workspace:*",

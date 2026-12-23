@@ -1,12 +1,14 @@
 # DocMind
 
-DocMind is a scaffold for a multi-tenant document chat application. See the [architecture](docs/architecture.md) and [milestones](docs/plan.md) for the planned product.
+DocMind is a workspace for uploading documents, following indexing progress, and asking questions with citations. Authentication, memberships, and indexing use the real API. Chat and analytics use the development preview contracts described in [pending APIs](docs/api-contract-pending.md).
+
+![DocMind landing page](docs/screenshots/landing-light-1280.png)
+
+See the [workspace screenshots](docs/screenshots), [architecture](docs/architecture.md), and [milestones](docs/plan.md).
 
 ## Local development
 
-Use Node.js 22.18 or newer, the pnpm version pinned in `package.json`, and Docker with Compose. Copy `.env.example` to `.env` and replace the local PostgreSQL and MinIO credential placeholders. Use the same PostgreSQL password in `POSTGRES_PASSWORD` and `DATABASE_URL`, URL-encoding it in `DATABASE_URL` if it contains reserved characters. Set `JWT_SECRET` to a random value of at least 32 characters before starting the API. See [API setup and examples](docs/api.md) for the auth settings.
-
-If port 5432 is unavailable, set `POSTGRES_PORT` to a free port in `.env` and use that port in `DATABASE_URL` too.
+Install Node.js 22.18 or newer, pnpm 10.30.3, and Docker with Compose. Start Docker and follow the [local setup guide](docs/setup.md) to configure the root `.env` file. The guide also shows how to start each service in its own terminal.
 
 ```sh
 pnpm install
@@ -15,13 +17,9 @@ pnpm db:migrate
 pnpm dev
 ```
 
-The first Compose startup builds MinIO from its pinned source release. The web app listens on port 3000, the API greeting on 3001, the MinIO S3 endpoint on 9000, and the MinIO console on 9001. The database migration enables pgvector. `pnpm docker:down` stops the services and keeps their data volumes.
+Open [DocMind](http://localhost:3000). The API, worker, PostgreSQL, Redis, and MinIO should all be running by this point.
 
-If Windows Application Control blocks the native Next.js compiler, run the web app with Webpack and Next.js's WebAssembly fallback. The first request may wait for the fallback download.
-
-```sh
-pnpm --filter @docmind/web dev --webpack --hostname 127.0.0.1
-```
+## Development checks
 
 ```sh
 pnpm format
