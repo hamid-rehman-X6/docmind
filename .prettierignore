@@ -8,6 +8,16 @@ coverage/
 next-env.d.ts
 /pnpm-lock.yaml
 /packages/db/drizzle/meta/
+/apps/web/playwright-report/
+/apps/web/test-results/
+/evals/.cache/
+/evals/reports/*
+!/evals/reports/latest-summary.md
+
+# Parser inputs and evaluation corpus files are data.
+/packages/rag/test/fixtures/
+/evals/fixtures/docs/**/*.md
+!/evals/fixtures/docs/**/README.md
 
 # Local environment files
 .env

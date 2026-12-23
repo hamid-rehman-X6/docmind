@@ -3,16 +3,8 @@
   "compilerOptions": {
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "customConditions": [
-      "docmind-source"
-    ],
-    "types": [
-      "node"
-    ]
+    "customConditions": ["docmind-source"],
+    "types": ["node"]
   },
-  "include": [
-    "src",
-    "test",
-    "vitest.config.ts"
-  ]
+  "include": ["src", "test", "vitest.config.ts"]
 }

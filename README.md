@@ -23,10 +23,13 @@ Open [DocMind](http://localhost:3000). The API, worker, PostgreSQL, Redis, and M
 
 See the [evaluation methodology](docs/evals.md) and [held-out results](evals/reports/latest-summary.md).
 
+## Formatting
+
+From the repository root, run `pnpm format` to apply Prettier or `pnpm format:check` to check formatting without writing. CI runs the same check. Editor integrations should use the workspace version and the root configuration in `.prettierrc.json`.
+
 ## Development checks
 
 ```sh
-pnpm format
 pnpm format:check
 pnpm lint
 pnpm typecheck
