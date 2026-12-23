@@ -18,7 +18,8 @@
   "dependencies": {
     "js-tiktoken": "^1.0.21",
     "mammoth": "^1.12.3",
-    "pdfjs-dist": "^5.4.0"
+    "pdfjs-dist": "^5.4.0",
+    "zod": "^4.3.0"
   },
   "devDependencies": {
     "@docmind/config": "workspace:*",

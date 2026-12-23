@@ -1,6 +1,6 @@
-import { and, count, eq, gte, lt, sql, sum } from 'drizzle-orm';
+import { and, count, desc, eq, gte, lt, sql, sum } from 'drizzle-orm';
 import type { Database } from '../client.ts';
-import { chunks, documents, usageLogs, type NewUsageLog } from '../schema/index.ts';
+import { chunks, documents, usageLogs, users, type NewUsageLog } from '../schema/index.ts';
 import { usageLogInsertSchema } from '../validation.ts';
 import { inserted, lockConversation, type Transaction } from './common.ts';
 
@@ -31,6 +31,13 @@ const newUsageLog = usageLogInsertSchema.pick({
 
 export function recordUsage(db: Database, workspaceId: string, input: RecordUsageInput) {
   return db.transaction((tx) => insertUsageLog(tx, workspaceId, input));
+}
+
+export async function getUsageClock(db: Database) {
+  const [row] = await db.execute<{ millis: number }>(
+    sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as millis`,
+  );
+  return new Date(Math.ceil(row!.millis));
 }
 
 export async function insertUsageLog(
@@ -115,4 +122,56 @@ export async function countIndexedChunks(db: Database, workspaceId: string) {
     )
     .where(and(eq(chunks.workspaceId, workspaceId), eq(documents.status, 'indexed')));
   return row?.count ?? 0;
+}
+
+export function getUsageLeaders(db: Database, workspaceId: string, from: Date, to: Date) {
+  const tokens = sql<string>`sum(${usageLogs.tokensIn}::bigint + ${usageLogs.tokensOut})`;
+  return db
+    .select({ userId: users.id, name: users.name, tokens, cost: sum(usageLogs.costUsd) })
+    .from(usageLogs)
+    .innerJoin(users, eq(users.id, usageLogs.userId))
+    .where(
+      and(
+        eq(usageLogs.workspaceId, workspaceId),
+        gte(usageLogs.createdAt, from),
+        lt(usageLogs.createdAt, to),
+      ),
+    )
+    .groupBy(users.id, users.name)
+    .orderBy(desc(tokens), users.id)
+    .limit(10);
+}
+
+export function listUsageExport(
+  db: Database,
+  workspaceId: string,
+  from: Date,
+  to: Date,
+  after?: { id: string; at: string },
+) {
+  return db
+    .select({
+      id: usageLogs.id,
+      at: sql<string>`to_char(${usageLogs.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      user: users.name,
+      operation: usageLogs.operation,
+      model: usageLogs.model,
+      tokensIn: usageLogs.tokensIn,
+      tokensOut: usageLogs.tokensOut,
+      cost: usageLogs.costUsd,
+    })
+    .from(usageLogs)
+    .leftJoin(users, eq(users.id, usageLogs.userId))
+    .where(
+      and(
+        eq(usageLogs.workspaceId, workspaceId),
+        gte(usageLogs.createdAt, from),
+        lt(usageLogs.createdAt, to),
+        after
+          ? sql`(${usageLogs.createdAt},${usageLogs.id}) > (${after.at}::timestamptz,${after.id}::uuid)`
+          : undefined,
+      ),
+    )
+    .orderBy(usageLogs.createdAt, usageLogs.id)
+    .limit(500);
 }

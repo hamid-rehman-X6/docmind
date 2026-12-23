@@ -90,7 +90,7 @@ async function verifyUpload(storage: Storage, document: Document) {
 export function createDocumentService(
   db: Database,
   storage: Storage,
-  queue: IngestionQueue,
+  queue: Pick<IngestionQueue, 'enqueueIngestion'>,
   config: ApiConfig,
 ) {
   function duplicate(documentId: string) {
@@ -192,14 +192,36 @@ export function createDocumentService(
     return details(workspaceId, documentId);
   }
 
-  async function retry(workspaceId: string, documentId: string) {
-    await withLockedDocument(db, workspaceId, documentId, async (tx, row) => {
+  async function retry(
+    workspaceId: string,
+    documentId: string,
+  ): Promise<ReturnType<typeof documentView>>;
+  async function retry(
+    workspaceId: string,
+    documentId: string,
+    expectedAttempts: number,
+  ): Promise<ReturnType<typeof documentView> | undefined>;
+  async function retry(workspaceId: string, documentId: string, expectedAttempts?: number) {
+    const eligible = await withLockedDocument(db, workspaceId, documentId, async (tx, row) => {
+      if (
+        expectedAttempts !== undefined &&
+        (!row ||
+          !(
+            (row.status === 'failed' && row.attempts === expectedAttempts) ||
+            (row.status === 'queued' &&
+              !row.ingestionEnqueuedAt &&
+              row.attempts === expectedAttempts + 1)
+          ))
+      )
+        return false;
       const document = requireDocument(row);
       if (document.status === 'queued' && document.attempts > 0 && !document.ingestionEnqueuedAt)
-        return;
+        return true;
       if (document.status !== 'failed') throw new Conflict('Only failed documents can be retried.');
       await queueDocument(tx, workspaceId, documentId, document.attempts + 1);
+      return true;
     });
+    if (!eligible) return;
     await dispatch(workspaceId, documentId);
     return details(workspaceId, documentId);
   }

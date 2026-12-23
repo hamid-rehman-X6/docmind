@@ -25,8 +25,14 @@ export async function writeDocumentChunks(
   workspaceId: string,
   documentId: string,
   replacements: readonly DocumentChunkInput[],
+  idForChunk?: (chunkIndex: number) => string,
 ) {
-  const rows = replacements.map((chunk) => ({ ...newChunk.parse(chunk), workspaceId, documentId }));
+  const rows = replacements.map((chunk) => ({
+    ...newChunk.parse(chunk),
+    workspaceId,
+    documentId,
+    id: idForChunk?.(chunk.chunkIndex),
+  }));
 
   await tx
     .delete(chunks)
@@ -164,4 +170,17 @@ export async function listChunksForDocument(
       .map(({ content, page, heading, tokenCount }) => ({ content, page, heading, tokenCount })),
     nextCursor: rows.length > page.limit ? String(rows[page.limit - 1]!.position) : null,
   };
+}
+
+export function getRetrievalSnippets(db: Database, workspaceId: string, ids: string[]) {
+  return db
+    .select({
+      id: chunks.id,
+      filename: documents.filename,
+      page: chunks.pageNumber,
+      snippet: sql<string>`left(${chunks.content}, 400)`,
+    })
+    .from(chunks)
+    .innerJoin(documents, documentJoin)
+    .where(and(indexedScope(workspaceId), inArray(chunks.id, ids)));
 }

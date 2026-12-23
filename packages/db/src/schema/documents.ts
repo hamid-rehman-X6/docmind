@@ -49,6 +49,8 @@ export const documents = pgTable(
     ingestionEnqueuedAt: timestamp('ingestion_enqueued_at', { withTimezone: true }),
     errorMessage: text('error_message'),
     pageCount: integer('page_count'),
+    processingStartedAt: timestamp('processing_started_at', { withTimezone: true }),
+    indexedAt: timestamp('indexed_at', { withTimezone: true }),
     embeddingModel: text('embedding_model'),
     attempts: integer('attempts').default(0).notNull(),
     ...timestamps(),

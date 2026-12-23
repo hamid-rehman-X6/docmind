@@ -1,5 +1,6 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import { createTestDatabase } from '../../../packages/db/src/testing.ts';
+import { recordUsage } from '../../../packages/db/src/queries/usage.ts';
 import { buildApp } from '../../api/src/app.ts';
 import { readWorkerConfig } from '../../worker/src/config.ts';
 import { startIngestionWorker } from '../../worker/src/worker.ts';
@@ -17,6 +18,7 @@ const env = {
   NODE_ENV: 'test',
   EMBEDDING_PROVIDER: 'fake',
   CHAT_PROVIDER: 'fake',
+  RERANKER: 'fake',
   CHAT_FAKE_DELAY_MS: '220',
   CORS_ORIGIN: process.env.E2E_WEB_ORIGIN ?? 'http://localhost:3000',
   DATABASE_URL: fixture.url,
@@ -25,6 +27,30 @@ const env = {
 };
 const api = buildApp({ env, requestLimit: 400 });
 const worker = startIngestionWorker(readWorkerConfig(env));
+const quotaAccount = await api.inject({
+  method: 'POST',
+  url: '/auth/register',
+  payload: {
+    name: 'Quota Fixture',
+    email: 'quota-fixture@example.test',
+    password: 'Local-test-password-123',
+    workspaceName: 'Quota checks',
+  },
+});
+if (quotaAccount.statusCode !== 201) throw new Error('Could not create isolated quota fixture.');
+const quota = quotaAccount.json<{
+  user: { id: string };
+  workspace: { id: string; monthlyTokenQuota: number };
+}>();
+await recordUsage(fixture.db, quota.workspace.id, {
+  userId: quota.user.id,
+  operation: 'embed',
+  model: 'fake',
+  tokensIn: Math.ceil(quota.workspace.monthlyTokenQuota * 0.8),
+  tokensOut: 0,
+  costUsd: '0',
+  latencyMs: 1,
+});
 await api.listen({ port: 3101, host: '127.0.0.1' });
 async function stop() {
   await worker.close();

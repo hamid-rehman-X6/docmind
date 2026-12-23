@@ -4,7 +4,7 @@ Geist and Geist Mono, paper-white and midnight surfaces, indigo ink and fine rul
 
 Routes: landing, login, register, workspace picker, dashboard, documents, document detail, chat, conversation, members, usage, admin queue, settings and account. Shared pieces: wordmark, source card, answer renderer, sidebar, workspace switcher, palette, dialog, badge, timeline, dropzone, stats, filters, tables, composer, skeleton and retry panel.
 
-Frontend-design guides composition and hierarchy. Emil design engineering guides focus, hover and motion. shadcn MCP supplies primitive guidance, 21st.dev supplies component research, Playwright supplies browser verification. Real API data for identity, memberships and documents. Pending APIs are explicitly isolated in development mocks.
+Frontend-design guides composition and hierarchy. Emil design engineering guides focus, hover and motion. shadcn MCP supplies primitive guidance, 21st.dev supplies component research, Playwright supplies browser verification. The workspace screens use the real API for identity, members, documents, chat, usage and queue administration.
 
 ## Available skill inventory
 
@@ -26,4 +26,4 @@ From the repository root, run `pnpm docker:up`, `pnpm db:migrate`, and `pnpm dev
 
 The 21st.dev Magic MCP exposes find, show, create, check and more. Used find for discovery and source retrieval. Adapted the native file input, drop target, file rows and progress layout from [File Upload Dropzone by emir albayrak](https://21st.dev/@emiralbayrak038/components/file-upload-dropzone). Replaced sample files and timer progress with validated real transfers and tenant-scoped document links. The remaining components are original compositions using the same tokens.
 
-Radix UI provides dialog and tabs primitives, cmdk handles command filtering, lucide-react provides icons, motion animates upload rows and next-themes manages appearance. Sonner reports transient failures. React Hook Form and Zod resolvers validate credentials. TanStack Query and Table handle caching and library sorting. React Markdown, remark-gfm and lowlight render safe formatted answers. Geist bundles the fonts locally through next/font. MSW supplies pending endpoints. Noble hashes handles incremental hashing beyond Web Crypto's single-buffer digest. Playwright, axe, Vitest, Testing Library and jsdom exercise the UI.
+Radix UI provides dialog and tabs primitives, cmdk handles command filtering, lucide-react provides icons, motion animates upload rows and next-themes manages appearance. Sonner reports transient failures. React Hook Form and Zod resolvers validate credentials. TanStack Query and Table handle caching and library sorting. React Markdown, remark-gfm and lowlight render safe formatted answers. Geist bundles the fonts locally through next/font. Noble hashes handles incremental hashing beyond Web Crypto's single-buffer digest. Playwright, axe, Vitest, Testing Library and jsdom exercise the UI.

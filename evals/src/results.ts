@@ -1,0 +1,47 @@
+import type { Question } from './dataset.ts';
+import type { answerMetrics, citationMetrics, retrievalMetrics } from './metrics.ts';
+import type { JudgeResult } from './judge.ts';
+import type { AnswerConfig } from '@docmind/rag';
+
+export const configs = ['vector', 'keyword', 'hybrid', 'hybrid+rerank'] as const;
+export type Config = (typeof configs)[number];
+export type Row = {
+  config: Config;
+  id: string;
+  category: string;
+  split: Question['split'];
+  answerable: boolean;
+  question: string;
+  expected: string[];
+  retrieved: { file: string; snippet: string; page: number | null }[];
+  retrieval: ReturnType<typeof retrievalMetrics>;
+  status: 'complete' | 'stopped' | 'error';
+  quality?: ReturnType<typeof answerMetrics>;
+  judge?: { verdict: JudgeResult['verdict']; reason: string };
+  citations?: ReturnType<typeof citationMetrics>;
+  gateSkipped: boolean;
+  rerankFailed: boolean;
+  timings: Record<string, number>;
+  tokensIn: number;
+  tokensOut: number;
+  cost: number;
+};
+export type Results = {
+  version: 1;
+  commit: string;
+  dirty: boolean;
+  datasetSha256: string;
+  timestamp: string;
+  provider: 'openai' | 'fake';
+  split: 'all' | 'dev' | 'test';
+  smoke: boolean;
+  configs: Config[];
+  models: { embedding: string; answer: string; judge: string | null; rerank: string };
+  parameters: AnswerConfig;
+  overlap: number;
+  concurrency: number;
+  cache: { enabled: boolean; hits: number; misses: number };
+  spend: { usd: number; tokensIn: number; tokensOut: number };
+  ingestion: { tokens: number; cost: number };
+  rows: Row[];
+};

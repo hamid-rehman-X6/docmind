@@ -67,7 +67,11 @@ sequenceDiagram
     and Keyword search
         RAG->>DB: Rank scoped indexed keyword matches
     end
-    RAG->>RAG: Fuse ranks, gate relevance and pack numbered sources
+    RAG->>RAG: Fuse ranks with RRF
+    opt Reranking selected
+        RAG->>Provider: Score the shortlist with a bounded timeout
+    end
+    RAG->>RAG: Gate relevance and pack sources
     opt Relevant sources found
         RAG->>Provider: Generate from escaped source excerpts
         Provider-->>RAG: Answer deltas and usage
@@ -82,12 +86,20 @@ The hybrid search scores workspace-scoped indexed chunks with English PostgreSQL
 
 The defaults are 20 vector and 20 keyword candidates, k=60 for reciprocal rank fusion, 6 context chunks, and 4,400 context tokens. A keyword match or cosine similarity of 0.35 admits the candidates. Rewrite uses up to 12 recent completed messages within 1,600 tokens and falls back to the original question on failure. Generation defaults to 800 output tokens. The model receives escaped source blocks and no tools. Citation parsing removes invalid markers from the persisted answer and preserves code. [.env.example](../.env.example)
 
-Chat allows 20 requests per user per minute and two active streams per workspace by default. The quota check uses recorded usage at admission. In-flight calls can finish above the quota, and later calls are rejected until the UTC monthly reset. The API records query embedding, rewrite, and answer usage separately. It estimates partial token counts when a canceled stream lacks provider usage. OpenAI transient failures retry only before the first delta. [OpenAI Chat API](https://developers.openai.com/api/reference/resources/chat)
+Chat allows 20 requests per user per minute and two active streams per workspace by default. The quota check uses recorded usage at admission. In-flight calls can finish above the quota, and later calls are rejected until the UTC monthly reset. The API records query embedding, rewrite, rerank, and answer usage separately. It estimates partial token counts when a canceled stream lacks provider usage. OpenAI transient failures retry only before the first delta. [OpenAI Chat API](https://developers.openai.com/api/reference/resources/chat)
 
 A disconnected client aborts the provider and leaves a stopped partial answer. A provider failure leaves an error state and logs a reason code. The default deadline is 90 seconds. Admission can recover stale streaming rows after ten minutes if an API process exits unexpectedly. Debug scores and timings require server opt-in and an explicit request by the admin or owner who created the conversation. [Chat API](api.md#chat)
+
+Reranking defaults to `none`. The fake scorer ranks by lexical overlap, the LLM scores numbered untrusted blocks with strict JSON, and Cohere is optional. The default shortlist has 30 candidates. Each candidate has a 320-token limit, and reranking has a 3.5-second deadline. A timeout, invalid result, or provider failure preserves fused order and records a warning and trace flag. An optional score threshold on the 0-10 scale replaces the legacy gate only after valid reranking. [Cohere Rerank API](https://docs.cohere.com/reference/rerank)
+
+## Workspace administration
+
+The queue is shared in Redis. Administrative counts, durations and pages come from workspace documents. Redis enriches failed rows after both application IDs match. Ingestion records the first processing timestamp of the current run and its successful indexed timestamp. Manual retry resets both. Reports distinguish queue wait from elapsed processing and omit historical durations without recorded endpoints. Bulk retries bind each document to its expected attempt count so repeating a request cannot retry a later failure.
+
+The inspector uses stored rankings and fresh, bounded excerpts from the same workspace. Creators with admin or owner roles can inspect their own answers. Usage zero-fills UTC chart dates, reports cost by operation and model, and projects month-end tokens from UTC pace with a one-day minimum. Admin views add per-user totals and a streamed CSV that neutralizes spreadsheet formulas.
 
 ## Frontend
 
 The Next App Router serves the public site and the protected workspace shell. The Next proxy uses the presence of the HttpOnly refresh cookie for navigation. The API remains authoritative for every permission check. A narrow auth route handler adapts the cookie path for same-site refresh and page navigation. The typed fetch client coalesces refresh calls and retries unauthorized requests once. TanStack Query keys include workspace paths. Digital document transfers use Web Crypto or an incremental SHA-256 implementation, direct signed PUTs with XMLHttpRequest progress, and conditional status polling.
 
-Only queue administration uses the pending MSW preview. Disable it with `NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS=false`. Chat passes SSE through the Next.js API rewrite. [Pending APIs](api-contract-pending.md) The public landing preview is an illustrative product example. UI research, tokens and dependencies are recorded in [ui-plan.md](ui-plan.md).
+Workspace screens use the real API. Chat passes SSE through the Next.js API rewrite. The public landing preview is an illustrative product example. UI research, tokens and dependencies are recorded in [ui-plan.md](ui-plan.md).

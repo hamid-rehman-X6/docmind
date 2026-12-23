@@ -19,7 +19,7 @@ export default defineConfig({
     },
     {
       command: 'node node_modules/next/dist/bin/next dev --port 3000',
-      env: { API_ORIGIN: 'http://127.0.0.1:3101', NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS: 'true' },
+      env: { API_ORIGIN: 'http://127.0.0.1:3101' },
       url: 'http://localhost:3000',
       timeout: 120000,
     },

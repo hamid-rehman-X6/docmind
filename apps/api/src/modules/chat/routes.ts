@@ -1,11 +1,7 @@
 import {
-  countIndexedChunks,
   createConversation,
   deleteConversation,
   getConversationWithMessages,
-  getMonthlyTokenUsage,
-  getUsageSummary,
-  getWorkspace,
   listChunksForDocument,
   listConversations,
   renameConversation,
@@ -25,6 +21,8 @@ import { type AuthMiddleware, userIdOf, workspaceOf } from '../../security/middl
 import { type ZodProvider } from '../../validation.ts';
 import { type ChatConfig, setupChat } from './config.ts';
 import { streamChat } from './stream.ts';
+import { summarize, usageCsv } from './usage.ts';
+import { publicTrace, readRetrievalDetails } from './debug.ts';
 
 const wsParam = z.object({ workspaceId: id });
 const chatParam = wsParam.extend({ conversationId: id });
@@ -42,56 +40,6 @@ function chunkCursor(value: string | undefined) {
   if (value === undefined) return;
   if (!/^\d{1,9}$/.test(value)) throw new BadRequest('Invalid pagination cursor.');
   return Number(value);
-}
-
-async function summarize(db: Database, workspaceId: string, query: z.output<typeof usageRange>) {
-  const now = new Date();
-  const to = query.to ? new Date(query.to) : now;
-  const from = query.from
-    ? new Date(query.from)
-    : new Date(to.getTime() - Number(query.days) * 86_400_000);
-  if (to <= from || to.getTime() - from.getTime() > 366 * 86_400_000)
-    throw new BadRequest('Choose an increasing usage range of at most 366 days.');
-  const [workspace, monthly, chunks, daily, operations, models] = await Promise.all([
-    getWorkspace(db, workspaceId),
-    getMonthlyTokenUsage(db, workspaceId, now),
-    countIndexedChunks(db, workspaceId),
-    getUsageSummary(db, workspaceId, from, to, 'day'),
-    getUsageSummary(db, workspaceId, from, to, 'operation'),
-    getUsageSummary(db, workspaceId, from, to, 'model'),
-  ]);
-  if (!workspace) throw new NotFound();
-  const entries = (rows: typeof daily) =>
-    Object.fromEntries(rows.map((row) => [row.key, Number(row.tokens)]));
-  const days = entries(daily);
-  const chart: { date: string; tokens: number }[] = [];
-  for (const day = new Date(from); day < to; day.setUTCDate(day.getUTCDate() + 1)) {
-    const date = day.toISOString().slice(0, 10);
-    chart.push({ date, tokens: days[date] ?? 0 });
-  }
-  const lastDay = to.toISOString().slice(0, 10);
-  if (chart.at(-1)?.date !== lastDay && to.getTime() % 86_400_000 !== 0)
-    chart.push({ date: lastDay, tokens: days[lastDay] ?? 0 });
-  return {
-    tokens: daily.reduce((sum, row) => sum + Number(row.tokens), 0),
-    cost: daily.reduce((sum, row) => sum + Number(row.cost), 0),
-    chunks,
-    daily: chart,
-    operations: entries(operations),
-    models: entries(models),
-    quota: {
-      used: monthly.totalTokens,
-      quota: workspace.monthlyTokenQuota,
-      resetsAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(),
-    },
-    ...(query.groupBy
-      ? {
-          groups: { day: daily, operation: operations, model: models }[query.groupBy].map(
-            ({ key, tokens, cost }) => ({ key, tokens: Number(tokens), cost: Number(cost) }),
-          ),
-        }
-      : {}),
-  };
 }
 
 export function registerChatRoutes(
@@ -170,7 +118,9 @@ export function registerChatRoutes(
             });
             return parsed.success ? [parsed.data] : [];
           }),
-          ...('retrievalDebug' in extra ? { retrievalDebug: extra.retrievalDebug } : {}),
+          ...('retrievalDebug' in extra
+            ? { retrievalDebug: publicTrace(extra.retrievalDebug) }
+            : {}),
         })),
       };
     },
@@ -240,7 +190,33 @@ export function registerChatRoutes(
       return page;
     },
   );
+  api.get(
+    '/messages/:messageId/debug',
+    {
+      schema: { params: wsParam.extend({ messageId: id }) },
+      preHandler: auth.requireWorkspaceRole('admin'),
+    },
+    async (req, reply) => {
+      reply.header('cache-control', 'no-store');
+      return readRetrievalDetails(db, workspaceOf(req).id, userIdOf(req), req.params.messageId);
+    },
+  );
+  api.get(
+    '/usage/export.csv',
+    {
+      schema: { params: wsParam, querystring: usageRange },
+      preHandler: auth.requireWorkspaceRole('admin'),
+    },
+    async (req, reply) => {
+      const stream = await usageCsv(db, workspaceOf(req).id, req.query);
+      return reply
+        .header('cache-control', 'no-store')
+        .header('content-disposition', 'attachment; filename=docmind-usage.csv')
+        .type('text/csv; charset=utf-8')
+        .send(stream);
+    },
+  );
   api.get('/usage', { schema: { params: wsParam, querystring: usageRange } }, (req) =>
-    summarize(db, workspaceOf(req).id, req.query),
+    summarize(db, workspaceOf(req).id, req.query, workspaceOf(req).role !== 'member'),
   );
 }

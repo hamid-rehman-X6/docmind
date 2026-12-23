@@ -176,6 +176,37 @@ export async function listRecentMessages(
     .limit(limit);
 }
 
+export async function getMessageTrace(
+  db: Database,
+  workspaceId: string,
+  userId: string,
+  messageId: string,
+) {
+  const [row] = await db
+    .select({
+      trace: messages.retrievalDebug,
+      tokensIn: messages.tokensIn,
+      tokensOut: messages.tokensOut,
+    })
+    .from(messages)
+    .innerJoin(
+      conversations,
+      and(
+        eq(conversations.workspaceId, messages.workspaceId),
+        eq(conversations.id, messages.conversationId),
+      ),
+    )
+    .where(
+      and(
+        eq(messages.workspaceId, workspaceId),
+        eq(messages.id, messageId),
+        eq(messages.role, 'assistant'),
+        eq(conversations.userId, userId),
+      ),
+    );
+  return row;
+}
+
 type MessageUpdate = Pick<
   NewMessage,
   | 'content'

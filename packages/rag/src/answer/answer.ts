@@ -9,7 +9,15 @@ import { LlmError, type LlmMessage, type LlmProvider, type TokenUsage } from '..
 import { extractCitations, type AnswerCitation } from './citations.ts';
 import type { AnswerConfig } from './config.ts';
 import { buildAnswerPrompt, buildRewritePrompt } from './prompt.ts';
-import { isRelevant, reciprocalRankFusion, type KeywordHit, type VectorHit } from './retrieval.ts';
+import {
+  isRelevant,
+  reciprocalRankFusion,
+  type KeywordHit,
+  type VectorHit,
+  type SourceChunk,
+} from './retrieval.ts';
+import { rerankContext } from './rerank-context.ts';
+import type { Reranker } from '../rerank/index.ts';
 
 export const notFoundAnswer = "I couldn't find this in your documents.";
 export const generationError = {
@@ -24,15 +32,31 @@ export type AnswerEvent =
   | { event: 'error'; data: typeof generationError };
 
 type Usage = TokenUsage & {
-  operation: 'embed' | 'chat';
-  detail: 'query' | 'rewrite' | 'answer';
+  operation: 'embed' | 'chat' | 'rerank';
+  detail: 'query' | 'rewrite' | 'answer' | 'rerank';
   model: string;
   latencyMs: number;
   costUsd: string;
 };
-type Debug = {
+export type RetrievalTrace = {
   timings: Record<string, number>;
-  candidates: { chunkId: string; score: number; similarity?: number; rank?: number }[];
+  candidates: {
+    chunkId: string;
+    score: number;
+    similarity?: number;
+    rank?: number;
+    fusedPosition?: number;
+    rerankScore?: number;
+    rerankPosition?: number;
+    finalPosition?: number;
+  }[];
+  rewrittenQuery?: string;
+  reranker?: string;
+  embeddingModel?: string;
+  chatModel?: string;
+  rerank_failed?: boolean;
+  gate?:
+    'legacy-accepted' | 'legacy-rejected' | 'rerank-accepted' | 'rerank-rejected' | 'empty-context';
 };
 type Result = TokenUsage & {
   content: string;
@@ -40,7 +64,7 @@ type Result = TokenUsage & {
   status: 'complete' | 'stopped' | 'error';
   model: string | null;
   latencyMs: number;
-  retrievalDebug: Debug;
+  retrievalDebug: RetrievalTrace;
 };
 
 export type AnswerDeps = {
@@ -53,6 +77,9 @@ export type AnswerDeps = {
   embeddings: EmbeddingProvider;
   llm: LlmProvider;
   config: AnswerConfig;
+  reranker?: Reranker;
+  retrievalMode?: 'vector' | 'keyword' | 'hybrid';
+  observeRetrieval?: (ranked: SourceChunk[], context: SourceChunk[]) => void;
 };
 
 function packHistory(rows: Awaited<ReturnType<AnswerDeps['history']>>, limit: number) {
@@ -67,13 +94,25 @@ function packHistory(rows: Awaited<ReturnType<AnswerDeps['history']>>, limit: nu
 }
 
 export async function* answerQuestion(
-  input: { question: string; searchQuestion?: string; messageId: string; signal: AbortSignal },
+  input: {
+    question: string;
+    searchQuestion?: string;
+    messageId: string;
+    signal: AbortSignal;
+    retrievalOnly?: boolean;
+  },
   deps: AnswerDeps,
 ): AsyncGenerator<AnswerEvent, Result> {
   const { signal, messageId, question } = input;
   const { config, now, llm, embeddings } = deps;
   const started = now();
-  const debug: Debug = { timings: {}, candidates: [] };
+  const debug: RetrievalTrace = {
+    timings: {},
+    candidates: [],
+    embeddingModel: embeddings.model,
+    chatModel: llm.model,
+    reranker: deps.reranker?.name ?? 'none',
+  };
   const totals = { tokensIn: 0, tokensOut: 0 };
   const timed = async <T>(name: string, run: () => Promise<T>) => {
     const start = now();
@@ -119,7 +158,7 @@ export async function* answerQuestion(
         const rewritten = await timed('rewrite', async () => {
           try {
             return await llm.complete(
-              buildRewritePrompt(query, history),
+              { ...buildRewritePrompt(query, history), temperature: config.temperature },
               AbortSignal.any([signal, AbortSignal.timeout(4500)]),
             );
           } catch {
@@ -137,40 +176,96 @@ export async function* answerQuestion(
             debug.timings.rewrite!,
           );
           query = rewritten.text.trim().slice(0, 8000) || query;
+          debug.rewrittenQuery = query.slice(0, 480);
         }
       }
     }
     signal.throwIfAborted();
-    const embedded = await timed('embed', () => embeddings.embed([query], signal));
-    await record(
-      'query',
-      embeddings.model,
-      { tokensIn: embedded.totalTokens, tokensOut: 0 },
-      [config.prices.embed, 0],
-      debug.timings.embed!,
-    );
-    validateEmbeddings(embedded, 1, embeddingDimensions);
+    const mode = deps.retrievalMode ?? 'hybrid';
+    const embedded =
+      mode === 'keyword'
+        ? undefined
+        : await timed('embed', () => embeddings.embed([query], signal));
+    if (embedded) {
+      await record(
+        'query',
+        embeddings.model,
+        { tokensIn: embedded.totalTokens, tokensOut: 0 },
+        [config.prices.embed, 0],
+        debug.timings.embed!,
+      );
+      validateEmbeddings(embedded, 1, embeddingDimensions);
+    }
     signal.throwIfAborted();
-    const [vectors, keywords] = await Promise.all([
-      timed('vector', () => deps.vectors(embedded.vectors[0]!, config.vectorK)),
-      timed('keyword', () => deps.keywords(query, config.keywordK)),
-    ]);
-    const packed = await timed('pack', async () => {
-      const fused = reciprocalRankFusion(vectors, keywords, config.rrfK);
-      debug.candidates = fused.map(({ chunk, ...scores }) => ({ chunkId: chunk.id, ...scores }));
-      return buildAnswerPrompt(
+    const [vectors, keywords] = await timed('retrieve', () =>
+      Promise.all([
+        embedded
+          ? timed('vector', () => deps.vectors(embedded.vectors[0]!, config.vectorK))
+          : Promise.resolve([]),
+        mode !== 'vector'
+          ? timed('keyword', () => deps.keywords(query, config.keywordK))
+          : Promise.resolve([]),
+      ]),
+    );
+    const fused = reciprocalRankFusion(vectors, keywords, config.rrfK);
+    debug.candidates = fused.map(({ chunk, ...scores }, index) => ({
+      chunkId: chunk.id,
+      fusedPosition: index + 1,
+      ...scores,
+    }));
+    const ranked = await rerankContext(
+      query,
+      fused.map(({ chunk }) => chunk),
+      deps.reranker,
+      config,
+      debug,
+      signal,
+      deps.log,
+      async (usage) => {
+        totals.tokensIn += usage.tokensIn;
+        totals.tokensOut += usage.tokensOut;
+        await deps.record({
+          ...usage,
+          costUsd: usage.costUsd.toFixed(9),
+          detail: 'rerank',
+          operation: 'rerank',
+          model: deps.reranker!.name,
+        });
+      },
+    );
+    const bestRerank = debug.candidates.find(
+      ({ rerankPosition }) => rerankPosition === 1,
+    )?.rerankScore;
+    const useScore = bestRerank !== undefined && config.minRerankScore !== undefined;
+    const relevant = useScore
+      ? bestRerank >= config.minRerankScore!
+      : isRelevant(vectors, keywords, config.minSimilarity);
+    debug.gate = useScore
+      ? relevant
+        ? 'rerank-accepted'
+        : 'rerank-rejected'
+      : relevant
+        ? 'legacy-accepted'
+        : 'legacy-rejected';
+    const packed = await timed('pack', async () =>
+      buildAnswerPrompt(
         question,
-        isRelevant(vectors, keywords, config.minSimilarity)
-          ? fused.slice(0, config.contextChunks).map(({ chunk }) => chunk)
-          : [],
+        relevant ? ranked.slice(0, config.contextChunks) : [],
         config.contextTokens,
         config.maxOutputTokens,
         query === question ? undefined : query,
-      );
-    });
+      ),
+    );
     sources = packed.sources;
+    if (relevant && !sources.length) debug.gate = 'empty-context';
+    const positions = new Map(sources.map((chunk, index) => [chunk.id, index + 1]));
+    for (const candidate of debug.candidates)
+      candidate.finalPosition = positions.get(candidate.chunkId);
+    deps.observeRetrieval?.(ranked, sources);
     signal.throwIfAborted();
-    if (!sources.length) {
+    if (input.retrievalOnly) {
+      // The evaluation harness uses the same retrieval path without a generation call.
+    } else if (!sources.length) {
       content = notFoundAnswer;
       yield { event: 'token', data: { text: content } };
     } else {
@@ -178,7 +273,10 @@ export async function* answerQuestion(
       const generationStart = now();
       let reported: TokenUsage | undefined;
       try {
-        for await (const item of llm.stream(packed.request, signal)) {
+        for await (const item of llm.stream(
+          { ...packed.request, temperature: config.temperature },
+          signal,
+        )) {
           if (item.type === 'usage') {
             reported = { tokensIn: item.tokensIn, tokensOut: item.tokensOut };
           } else {
@@ -216,7 +314,8 @@ export async function* answerQuestion(
   }
   const clean = extractCitations(content, sources);
   if (status === 'complete') {
-    if (sources.length && !clean.citations.length) deps.log('answer_missing_citations');
+    if (!input.retrievalOnly && sources.length && !clean.citations.length)
+      deps.log('answer_missing_citations');
     yield { event: 'citations', data: clean.citations };
     yield { event: 'done', data: { messageId, ...totals } };
   } else if (status === 'error') {

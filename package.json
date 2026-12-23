@@ -20,6 +20,10 @@
     "cleanup:uploads": "pnpm --filter @docmind/api cleanup:uploads",
     "worker:start": "pnpm --filter @docmind/worker start",
     "queue:failed": "pnpm --filter @docmind/worker queue:failed",
+    "eval:run": "pnpm --filter @docmind/evals run run",
+    "eval:report": "pnpm --filter @docmind/evals run report",
+    "eval:compare": "pnpm --filter @docmind/evals run compare",
+    "eval:calibrate": "pnpm --filter @docmind/evals run calibrate",
     "docker:up": "docker compose up --wait",
     "docker:down": "docker compose down"
   },

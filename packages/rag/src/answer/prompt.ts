@@ -8,7 +8,7 @@ const system = [
   'If the sources do not contain the answer, say so plainly. Match the language of the question and keep Markdown simple.',
 ].join(' ');
 
-function escapeData(text: string) {
+export function escapeData(text: string) {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

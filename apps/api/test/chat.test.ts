@@ -12,6 +12,7 @@ import { createTestDatabase, getOptionalDatabaseUrl } from '@docmind/db/testing'
 import {
   conversation,
   conversationDetail,
+  retrievalDetails,
   conversationPage,
   chunkPage,
   streamEvent,
@@ -42,6 +43,7 @@ describe.skipIf(!url)('chat over real HTTP and PostgreSQL', () => {
       EMBEDDING_PROVIDER: 'fake',
       CHAT_PROVIDER: 'fake',
       CHAT_ALLOW_DEBUG: 'true',
+      RERANKER: 'none',
       CHAT_USER_REQUESTS_PER_MINUTE: '4',
       CHAT_WORKSPACE_CONCURRENCY: '1',
       CHAT_MIN_SIMILARITY: '0.35',
@@ -172,6 +174,19 @@ describe.skipIf(!url)('chat over real HTTP and PostgreSQL', () => {
     expect(normal.messages[1]).not.toHaveProperty('retrievalDebug');
     const debug = await (await a.send(route + '?debug=true')).json();
     expect(debug.messages[1]).toHaveProperty('retrievalDebug');
+    const inspector = '/messages/' + done.data.messageId + '/debug';
+    const details = await a.send(inspector);
+    expect(retrievalDetails.parse(await details.json())).toMatchObject({
+      reranker: 'none',
+      candidates: [{ filename: 'handbook.txt', page: 1, fusedPosition: 1, finalPosition: 1 }],
+    });
+    const b = await tenant();
+    expect((await b.send(inspector)).status).toBe(404);
+    await a.send('/members', 'POST', { email: b.user.email, role: 'member' });
+    const denied = await fetch(address + '/workspaces/' + a.workspace.id + inspector, {
+      headers: { authorization: b.authorization },
+    });
+    expect(denied.status).toBe(403);
     const firstPage = conversationDetail.parse(await (await a.send(route + '?limit=1')).json());
     expect(firstPage.messages.map((m) => m.role)).toEqual(['assistant']);
     const older = conversationDetail.parse(

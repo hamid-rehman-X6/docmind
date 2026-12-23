@@ -35,12 +35,31 @@ export function createIngestionQueue(redisUrl: string, prefix: string) {
     }
     if (retry) {
       const existing = await queue.getJob(jobId);
-      if (existing && (await existing.isFailed())) await existing.remove();
+      if (existing) {
+        const previous = ingestionJobSchema.safeParse(existing.data);
+        if (
+          !previous.success ||
+          previous.data.workspaceId !== payload.workspaceId ||
+          previous.data.documentId !== payload.documentId
+        )
+          throw new Error('Ingestion job ownership mismatch.');
+        if (await existing.isFailed()) await existing.remove();
+      }
     }
     await queue.add('ingest', payload, { ...ingestionJobOptions, jobId });
   }
 
-  return { enqueueIngestion, close: () => queue.close() };
+  async function inspectFailure(workspaceId: string, documentId: string) {
+    const job = await queue.getJob(documentId);
+    if (!job || job.id !== documentId) return null;
+    const payload = ingestionJobSchema.safeParse(job.data);
+    return payload.success &&
+      payload.data.workspaceId === workspaceId &&
+      payload.data.documentId === documentId
+      ? job.failedReason || null
+      : null;
+  }
+  return { enqueueIngestion, inspectFailure, close: () => queue.close() };
 }
 
 export type IngestionQueue = ReturnType<typeof createIngestionQueue>;

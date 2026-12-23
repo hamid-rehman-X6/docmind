@@ -41,15 +41,6 @@ export async function request(
   signal?: AbortSignal,
   secure = true,
 ) {
-  if (
-    typeof window !== 'undefined' &&
-    (process.env.NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS === 'true' ||
-      (process.env.NODE_ENV === 'development' &&
-        process.env.NEXT_PUBLIC_MOCK_PENDING_ENDPOINTS !== 'false')) &&
-    /\/admin\/queue(\/|\?|$)/.test(path)
-  ) {
-    await (await import('../mocks/browser')).start();
-  }
   async function send(token: string) {
     return fetch('/api' + path, {
       method,

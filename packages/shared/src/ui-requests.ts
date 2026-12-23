@@ -10,6 +10,18 @@ export const pageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export const conversationQuery = pageQuery.extend({ q: z.string().trim().max(120).optional() });
+export const queuePageQuery = z.object({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(25),
+});
+export const bulkRetryRequest = z.strictObject({
+  confirm: z.literal(true),
+  documents: z
+    .array(z.object({ id, attempts: z.int().nonnegative() }))
+    .min(1)
+    .max(50)
+    .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length),
+});
 export const usageRange = z.object({
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),

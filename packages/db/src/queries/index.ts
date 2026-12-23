@@ -5,6 +5,7 @@ export * from './conversation-pages.ts';
 export * from './chat-run.ts';
 export * from './documents.ts';
 export * from './ingestion.ts';
+export * from './queue-admin.ts';
 export * from './refresh-tokens.ts';
 export * from './usage.ts';
 export * from './workspaces.ts';

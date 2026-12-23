@@ -9,6 +9,8 @@
 - [x] Hybrid keyword and vector retrieval
 - [x] Chat rate limits, workspace quota, and usage logging
 - [x] Chunk preview and usage summary APIs
-- [ ] Retrieval reranking
-- [ ] Evaluation harness
+- [x] Retrieval reranking with fused-order fallback
+- [x] Evaluation harness and fake-provider CI smoke
+- [x] Workspace queue administration and retrieval inspector
+- [x] Usage reporting, quota warnings, and admin CSV export
 - [ ] Deployment

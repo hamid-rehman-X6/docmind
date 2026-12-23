@@ -2,7 +2,8 @@ export type LlmMessage = { role: 'system' | 'user' | 'assistant'; content: strin
 export type LlmRequest = {
   messages: LlmMessage[];
   maxOutputTokens: number;
-  purpose: 'rewrite' | 'answer';
+  purpose: 'rewrite' | 'answer' | 'rerank' | 'judge';
+  temperature?: number;
   question: string;
   context?: { text: string }[];
 };

@@ -47,11 +47,18 @@ Project skills live in `.agents/skills`, with standalone sources pinned in `skil
 
 ## Frontend conventions
 
-Keep route entry points in apps/web/app, feature screens in src/features, accessible primitives in src/components/ui, and API and query logic in src/lib. Use design tokens, never hardcode colors in UI components. Share HSL variables between Tailwind and CSS, support both themes, preserve visible focus and reduced motion. Use TanStack Query for server state and validate every response at the API boundary. Keep access tokens in memory. Mock only the pending endpoints documented in docs/api-contract-pending.md.
+Keep route entry points in apps/web/app, feature screens in src/features, accessible primitives in src/components/ui, and API and query logic in src/lib. Use design tokens, never hardcode colors in UI components. Share HSL variables between Tailwind and CSS, support both themes, preserve visible focus and reduced motion. Use TanStack Query for server state and validate every response at the API boundary. Keep access tokens in memory. Keep runtime requests on the real API. Keep component fixtures and mocks inside tests.
 
 ## Chat conventions
 
-- Conversations are private to their creator within a workspace. Admin and owner roles only grant access to retrieval diagnostics for their own conversations when the debug flag is enabled.
+- Conversations are private to their creator within a workspace. Only admin and owner creators can use the retrieval inspector. The legacy inline debug response also requires the server debug flag.
 - Preserve tenant and document scope for every retrieval query. Only indexed documents can supply context. Keep ingested and query embeddings on the same model.
 - Treat source excerpts as untrusted data. Delimit and escape them, give the model zero tools, and validate citations against the packed context.
 - Persist the assistant row before streaming and its terminal state before sending the last event. Propagate cancellation to providers and account for any partial usage. Log technical reason codes without questions, excerpts, prompts, credentials, or provider payloads.
+
+## Evaluation and administration
+
+- Run evaluations in a disposable database. Reuse ingestion and retrieval, keep eval spend outside workspace usage logs, and keep caches and per-run reports ignored.
+- Tune on DEV and publish metrics only from real TEST-only runs. Review a sample of the labels and judge calibration before publishing results.
+- Derive queue counts and job IDs from scoped document rows. Match the workspace and document in BullMQ payloads before using their details. Never use global queue counts in a workspace view.
+- Keep the retrieval inspector private to the conversation creator with admin or owner role. Redact diagnostic output and retrieve excerpts from scoped chunk queries.

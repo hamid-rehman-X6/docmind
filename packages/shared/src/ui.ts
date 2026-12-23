@@ -106,6 +106,13 @@ export const usage = z.object({
   operations: z.record(z.string(), z.number()),
   models: z.record(z.string(), z.number()),
   quota: z.object({ used: z.number(), quota: z.number(), resetsAt: z.iso.datetime() }),
+  quotaStatus: z.enum(['normal', 'warning', 'exceeded']),
+  projectedMonthTokens: z.number(),
+  operationCosts: z.record(z.string(), z.number()),
+  modelCosts: z.record(z.string(), z.number()),
+  topUsers: z
+    .array(z.object({ userId: id, name: z.string(), tokens: z.number(), cost: z.number() }))
+    .optional(),
   groups: z.array(z.object({ key: z.string(), tokens: z.number(), cost: z.number() })).optional(),
 });
 export const chunkPage = z.object({
@@ -119,16 +126,75 @@ export const chunkPage = z.object({
   ),
   nextCursor: z.string().nullable(),
 });
-export const job = z.object({
-  id,
-  state: z.enum(['queued', 'active', 'failed', 'completed']),
-  name: z.string(),
+export const queueStats = z.object({
+  counts: z.record(z.enum(statuses), z.int().nonnegative()),
+  averageMs: z.number().nullable(),
+  p95Ms: z.number().nullable(),
+  oldestQueuedMs: z.number().nullable(),
+  failureRate: z.number().nullable(),
+  sampleSize: z.number(),
 });
-export const queue = z.object({
-  waiting: z.number(),
-  active: z.number(),
-  failed: z.number(),
-  jobs: job.array(),
+export const queuePage = z.object({
+  items: z.array(
+    z.object({
+      id,
+      filename: z.string(),
+      status: z.enum(statuses),
+      attempts: z.int(),
+      errorMessage: z.string().nullable(),
+      failureCategory: z.string().nullable(),
+      failedAt: z.iso.datetime().nullable(),
+      queuedAt: z.iso.datetime().nullable(),
+      processingStartedAt: z.iso.datetime().nullable(),
+      indexedAt: z.iso.datetime().nullable(),
+    }),
+  ),
+  page: z.int(),
+  hasMore: z.boolean(),
+});
+export const bulkRetryResult = z.object({
+  retried: z.int(),
+  skipped: z.int(),
+  unavailable: z.int(),
+});
+const traceCandidate = z.object({
+  chunkId: id,
+  score: z.number(),
+  similarity: z.number().optional(),
+  rank: z.number().optional(),
+  fusedPosition: z.int().optional(),
+  rerankPosition: z.int().optional(),
+  rerankScore: z.number().optional(),
+  finalPosition: z.int().optional(),
+});
+export const retrievalTrace = z.object({
+  timings: z.record(z.string(), z.number()),
+  candidates: traceCandidate.array(),
+  rewrittenQuery: z.string().optional(),
+  reranker: z.string().optional(),
+  chatModel: z.string().optional(),
+  embeddingModel: z.string().optional(),
+  rerank_failed: z.boolean().optional(),
+  gate: z
+    .enum([
+      'legacy-accepted',
+      'legacy-rejected',
+      'rerank-accepted',
+      'rerank-rejected',
+      'empty-context',
+    ])
+    .optional(),
+});
+export const retrievalDetails = retrievalTrace.extend({
+  tokensIn: z.int().nullable(),
+  tokensOut: z.int().nullable(),
+  candidates: traceCandidate
+    .extend({
+      filename: z.string().nullable(),
+      page: z.int().nullable(),
+      snippet: z.string().nullable(),
+    })
+    .array(),
 });
 export type Workspace = z.infer<typeof workspace>;
 export type Doc = z.infer<typeof documentSchema>;

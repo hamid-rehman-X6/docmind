@@ -150,7 +150,14 @@ export function queueDocument(
 ) {
   return tx
     .update(documents)
-    .set({ status: 'queued', errorMessage: null, attempts, ingestionEnqueuedAt: null })
+    .set({
+      status: 'queued',
+      errorMessage: null,
+      attempts,
+      ingestionEnqueuedAt: null,
+      processingStartedAt: null,
+      indexedAt: null,
+    })
     .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, documentId)));
 }
 
@@ -203,7 +210,7 @@ export async function updateDocumentStatus(
   documentId: string,
   status: DocumentStatus,
   errorMessage?: string | null,
-  progress?: { attempt: number; pageCount?: number; embeddingModel?: string },
+  progress?: { attempt: number; pageCount?: number; embeddingModel?: string; indexedAt?: Date },
 ) {
   const [document] = await db
     .update(documents)
@@ -212,6 +219,7 @@ export async function updateDocumentStatus(
       errorMessage: errorMessage ?? null,
       pageCount: progress?.pageCount,
       embeddingModel: progress?.embeddingModel,
+      indexedAt: progress?.indexedAt,
     })
     .where(
       and(

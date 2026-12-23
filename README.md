@@ -1,6 +1,6 @@
 # DocMind
 
-DocMind is a workspace for uploading documents, following indexing progress, and asking questions with citations. The local chat provider quotes retrieved excerpts. Queue administration is available as a [development preview](docs/api-contract-pending.md).
+DocMind is a workspace for uploading documents, following indexing progress, and asking questions with citations. The local chat provider quotes retrieved excerpts. Workspace queue administration and usage reporting use the same live API as chat.
 
 ![DocMind landing page](docs/screenshots/landing-light-1280.png)
 
@@ -18,6 +18,10 @@ pnpm dev
 ```
 
 Open [DocMind](http://localhost:3000). The API, worker, PostgreSQL, Redis, and MinIO should all be running by this point.
+
+## Evaluation
+
+See the [evaluation methodology](docs/evals.md) and [held-out results](evals/reports/latest-summary.md).
 
 ## Development checks
 

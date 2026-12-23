@@ -161,17 +161,17 @@ All chat routes require a Bearer access token and membership in the workspace. O
 
 Paths are relative to `/workspaces/:workspaceId`. The browser adds `/api` through Next.js. [Shared schemas](../packages/shared/src/ui.ts), [Request schemas](../packages/shared/src/ui-requests.ts)
 
-| Method | Path                                                            | Request and response                                                                                                                                                                                   |
-| ------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| POST   | `/conversations`                                                | Optional `{ title }`. Returns `201` with `{ id, title }`.                                                                                                                                              |
-| GET    | `/conversations`                                                | Optional `q`, `limit`, `cursor`. Searches title and returns `{ conversations, nextCursor }`, newest activity first.                                                                                    |
-| GET    | `/conversations/:conversationId`                                | Optional `limit`, `cursor`. Returns `{ id, title, messages, nextCursor }`. The latest page is returned first, with messages in chronological order within each page.                                   |
-| PATCH  | `/conversations/:conversationId`                                | `{ title }`. Returns `{ id, title }`.                                                                                                                                                                  |
-| DELETE | `/conversations/:conversationId`                                | Returns `204`. An active generation returns `409`.                                                                                                                                                     |
-| POST   | `/conversations/:conversationId/messages`                       | `{ content, documentIds? }`. Trimmed content up to 8,000 characters, optional array of 1 to 20 UUIDs. Returns SSE.                                                                                     |
-| POST   | `/conversations/:conversationId/messages/:messageId/regenerate` | Empty body. Streams a replacement in place for the latest assistant message with the original question and document scope.                                                                             |
-| GET    | `/documents/:documentId/chunks`                                 | Optional `limit`, `cursor`. Returns `{ chunks, nextCursor }`. Chunks contain `content`, `page`, `heading`, and `tokenCount`. An accessible document still indexing returns an empty page.              |
-| GET    | `/usage`                                                        | Optional `from` and `to` as UTC ISO timestamps, `groupBy=day\|operation\|model`, or `days=7\|30` for the rolling range. Returns `{ tokens, cost, chunks, daily, operations, models, quota, groups? }`. |
+| Method | Path                                                            | Request and response                                                                                                                                                                      |
+| ------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/conversations`                                                | Optional `{ title }`. Returns `201` with `{ id, title }`.                                                                                                                                 |
+| GET    | `/conversations`                                                | Optional `q`, `limit`, `cursor`. Searches title and returns `{ conversations, nextCursor }`, newest activity first.                                                                       |
+| GET    | `/conversations/:conversationId`                                | Optional `limit`, `cursor`. Returns `{ id, title, messages, nextCursor }`. The latest page is returned first, with messages in chronological order within each page.                      |
+| PATCH  | `/conversations/:conversationId`                                | `{ title }`. Returns `{ id, title }`.                                                                                                                                                     |
+| DELETE | `/conversations/:conversationId`                                | Returns `204`. An active generation returns `409`.                                                                                                                                        |
+| POST   | `/conversations/:conversationId/messages`                       | `{ content, documentIds? }`. Trimmed content up to 8,000 characters, optional array of 1 to 20 UUIDs. Returns SSE.                                                                        |
+| POST   | `/conversations/:conversationId/messages/:messageId/regenerate` | Empty body. Streams a replacement in place for the latest assistant message with the original question and document scope.                                                                |
+| GET    | `/documents/:documentId/chunks`                                 | Optional `limit`, `cursor`. Returns `{ chunks, nextCursor }`. Chunks contain `content`, `page`, `heading`, and `tokenCount`. An accessible document still indexing returns an empty page. |
+| GET    | `/usage`                                                        | Optional `from` and `to` as UTC ISO timestamps, `groupBy=day\|operation\|model`, or `days=7\|30` for the rolling range. Returns usage totals, period breakdowns and current-month quota.  |
 
 Pagination defaults to 30 and accepts 1 to 100. Use the returned cursor with the same query. Null means the last page. Messages expose `id`, `role`, `text`, `status`, and `citations`. The API returns `retrievalDebug` only when `CHAT_ALLOW_DEBUG=true`, the creator has admin or owner role, and the detail request uses `?debug=true`.
 
@@ -189,6 +189,25 @@ The response uses `text/event-stream`, with named events and a blank line betwee
 | `done`      | `{ messageId, tokensIn, tokensOut }`                        |
 | `error`     | `{ code, message }`                                         |
 
-The API sends `start` after both messages have been persisted. It sends `citations` and `done` after the final assistant state is saved. One-based citation markers point to bounded source snippets. The usage totals include query embedding, optional rewrite, and generation. A comment heartbeat is sent every 15 seconds. Disconnecting aborts the provider and persists the partial answer as `stopped`. Provider errors persist any partial text as `error` and send a safe `GENERATION_FAILED` event.
+The API sends `start` after both messages have been persisted. It sends `citations` and `done` after the final assistant state is saved. One-based citation markers point to bounded source snippets. The usage totals include query embedding, optional rewrite and reranking, and generation. A comment heartbeat is sent every 15 seconds. Disconnecting aborts the provider and persists the partial answer as `stopped`. Provider errors persist any partial text as `error` and send a safe `GENERATION_FAILED` event.
 
 Validation and permission errors are JSON before streaming. Quota returns `402 QUOTA_EXCEEDED` with `error.resetsAt`. The per-user limit returns `429 RATE_LIMITED`. At the workspace stream cap, the API returns `429 CHAT_BUSY`. A second request for the same active conversation also receives a conflict response. [Manual curl commands for fake and OpenAI providers](chat-sse.md)
+
+## Queue administration
+
+All paths in this section use the workspace prefix `/workspaces/:workspaceId` and require an admin or owner. Counts are scoped document counts. Redis can supply a sanitized failure category only for a job whose workspace and document IDs match the selected row.
+
+| Method | Path                     | Response                                                                                                                                                               |
+| ------ | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/admin/queue/stats`     | Document status counts, average and p95 indexed processing duration, failure rate and sample size over seven days, plus oldest queued age. Durations use milliseconds. |
+| GET    | `/admin/queue/failed`    | `{ items, page, hasMore }`, with error message, failure category, failure timestamp and attempts. Accepts `page` and `limit` up to 50.                                 |
+| GET    | `/admin/queue/recent`    | The same page envelope, with enqueue, processing start and indexed timestamps where available.                                                                         |
+| POST   | `/admin/queue/retry-all` | Confirms a bounded page snapshot. Body `{ confirm: true, documents: [{ id, attempts }] }` up to 50 unique documents. Returns `{ retried, skipped, unavailable }`.      |
+
+The bulk action reuses the existing document retry service. Repeating a snapshot skips documents already dispatched or on a newer attempt. It can resume a dispatch that never reached Redis. A request log records the workspace, actor and outcome counts. Single retry remains `POST /documents/:documentId/retry`. The old global-shaped queue previews have been removed.
+
+## Retrieval inspector and usage export
+
+- `GET /messages/:messageId/debug` serves an admin or owner who created the conversation in this workspace. It returns null for an answer without a trace. It includes a bounded rewritten query, stage timings, model names, gate and fallback, token counts, and candidate positions, scores and safe snippets. Members receive 403 and messages outside the permitted conversations receive 404. Prompts and vectors are excluded.
+- `GET /usage` adds zero-filled chart dates, estimated model and operation costs, `projectedMonthTokens`, and `quotaStatus` at the 80% and 100% thresholds. Admins and owners also receive the top ten users by selected-range tokens.
+- `GET /usage/export.csv` streams usage rows for the same range to admins and owners. Fields are quoted and cells that could start a spreadsheet formula are neutralized.

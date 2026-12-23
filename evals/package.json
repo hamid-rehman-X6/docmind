@@ -1,0 +1,25 @@
+{
+  "name": "@docmind/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "run": "node --conditions=docmind-source --env-file-if-exists=../.env src/run.ts",
+    "report": "node --conditions=docmind-source src/report-cli.ts",
+    "compare": "node --conditions=docmind-source src/compare.ts",
+    "calibrate": "node --conditions=docmind-source --env-file-if-exists=../.env src/calibrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@docmind/db": "workspace:*",
+    "@docmind/rag": "workspace:*",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@docmind/config": "workspace:*",
+    "@types/node": "^22.18.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  }
+}

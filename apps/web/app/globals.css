@@ -1136,6 +1136,23 @@ progress::-moz-progress-bar {
     min-height: 40px;
   }
 }
+.inspector-panel {
+  width: min(670px, 100%);
+}
+.inspector-table {
+  overflow-x: auto;
+  margin-top: 0.75rem;
+}
+.inspector-table table {
+  width: 100%;
+}
+.inspector-table td:first-child {
+  min-width: 12rem;
+  white-space: normal;
+}
+.inspector-table progress {
+  width: 4rem;
+}
 .control {
   display: grid;
   gap: 5px;

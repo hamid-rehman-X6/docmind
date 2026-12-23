@@ -191,6 +191,10 @@ describe.skipIf(!databaseUrl)('ingestion across API, MinIO, PostgreSQL and BullM
         attempts: 1,
         errorMessage: null,
       });
+      expect(document?.processingStartedAt).toBeInstanceOf(Date);
+      expect(document?.indexedAt?.getTime()).toBeGreaterThanOrEqual(
+        document!.processingStartedAt!.getTime(),
+      );
       const results = await searchChunksByKeyword(fixture.db, a.workspaceId, 'handbook', 10);
       expect(results).toHaveLength(1);
       expect(results[0]).toMatchObject({

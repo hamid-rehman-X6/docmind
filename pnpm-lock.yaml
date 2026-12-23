@@ -117,9 +117,6 @@ importers:
       motion:
         specifier: ^15.0.3
         version: 15.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      msw:
-        specifier: ^2.15.0
-        version: 2.15.0(@types/node@22.20.8)(typescript@5.9.3)
       next:
         specifier: ^16.1.0
         version: 16.5.2(@babel/core@7.29.21)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -216,6 +213,31 @@ importers:
         specifier: ^22.18.0
         version: 22.20.8
 
+  evals:
+    dependencies:
+      '@docmind/db':
+        specifier: workspace:*
+        version: link:../packages/db
+      '@docmind/rag':
+        specifier: workspace:*
+        version: link:../packages/rag
+      zod:
+        specifier: ^4.3.0
+        version: 4.6.7
+    devDependencies:
+      '@docmind/config':
+        specifier: workspace:*
+        version: link:../packages/config
+      '@types/node':
+        specifier: ^22.18.0
+        version: 22.20.8
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(jsdom@31.3.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@22.20.8)(typescript@5.9.3))(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
   packages/config:
     dependencies:
       '@eslint/js':
@@ -267,6 +289,9 @@ importers:
       pdfjs-dist:
         specifier: ^5.4.0
         version: 5.7.284
+      zod:
+        specifier: ^4.3.0
+        version: 4.6.7
     devDependencies:
       '@docmind/config':
         specifier: workspace:*
@@ -6063,7 +6088,8 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@inquirer/ansi@2.1.2': {}
+  '@inquirer/ansi@2.1.2':
+    optional: true
 
   '@inquirer/confirm@6.4.2(@types/node@22.20.8)':
     dependencies:
@@ -6071,6 +6097,7 @@ snapshots:
       '@inquirer/type': 4.3.2(@types/node@22.20.8)
     optionalDependencies:
       '@types/node': 22.20.8
+    optional: true
 
   '@inquirer/core@12.1.2(@types/node@22.20.8)':
     dependencies:
@@ -6084,12 +6111,15 @@ snapshots:
       signal-exit: 4.1.0
     optionalDependencies:
       '@types/node': 22.20.8
+    optional: true
 
-  '@inquirer/figures@2.1.1': {}
+  '@inquirer/figures@2.1.1':
+    optional: true
 
   '@inquirer/type@4.3.2(@types/node@22.20.8)':
     optionalDependencies:
       '@types/node': 22.20.8
+    optional: true
 
   '@ioredis/commands@1.10.0': {}
 
@@ -6160,6 +6190,7 @@ snapshots:
       is-node-process: 1.2.0
       outvariant: 1.4.3
       strict-event-emitter: 0.5.1
+    optional: true
 
   '@napi-rs/canvas-android-arm64@0.1.100':
     optional: true
@@ -6296,16 +6327,20 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.5
 
-  '@open-draft/deferred-promise@2.2.0': {}
+  '@open-draft/deferred-promise@2.2.0':
+    optional: true
 
-  '@open-draft/deferred-promise@3.0.0': {}
+  '@open-draft/deferred-promise@3.0.0':
+    optional: true
 
   '@open-draft/logger@0.3.0':
     dependencies:
       is-node-process: 1.2.0
       outvariant: 1.4.3
+    optional: true
 
-  '@open-draft/until@2.1.0': {}
+  '@open-draft/until@2.1.0':
+    optional: true
 
   '@opentelemetry/api@1.9.1': {}
 
@@ -7354,8 +7389,10 @@ snapshots:
   '@types/set-cookie-parser@2.4.10':
     dependencies:
       '@types/node': 22.20.8
+    optional: true
 
-  '@types/statuses@2.0.6': {}
+  '@types/statuses@2.0.6':
+    optional: true
 
   '@types/unist@2.0.11': {}
 
@@ -7547,6 +7584,7 @@ snapshots:
   ansi-styles@4.3.0:
     dependencies:
       color-convert: 2.0.1
+    optional: true
 
   ansi-styles@5.2.0: {}
 
@@ -7667,7 +7705,8 @@ snapshots:
 
   cli-spinners@2.9.2: {}
 
-  cli-width@4.1.0: {}
+  cli-width@4.1.0:
+    optional: true
 
   client-only@0.0.1: {}
 
@@ -7676,6 +7715,7 @@ snapshots:
       string-width: 4.2.3
       strip-ansi: 6.0.1
       wrap-ansi: 7.0.0
+    optional: true
 
   cluster-key-slot@1.1.1: {}
 
@@ -7698,8 +7738,10 @@ snapshots:
   color-convert@2.0.1:
     dependencies:
       color-name: 1.1.4
+    optional: true
 
-  color-name@1.1.4: {}
+  color-name@1.1.4:
+    optional: true
 
   comma-separated-tokens@2.0.3: {}
 
@@ -7722,7 +7764,8 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  cookie@1.1.1: {}
+  cookie@1.1.1:
+    optional: true
 
   cookie@2.0.2: {}
 
@@ -7832,7 +7875,8 @@ snapshots:
 
   emoji-regex@10.6.0: {}
 
-  emoji-regex@8.0.0: {}
+  emoji-regex@8.0.0:
+    optional: true
 
   enhanced-resolve@5.27.3:
     dependencies:
@@ -8067,11 +8111,13 @@ snapshots:
     dependencies:
       fast-decode-uri-component: 1.0.1
 
-  fast-string-truncated-width@3.0.3: {}
+  fast-string-truncated-width@3.0.3:
+    optional: true
 
   fast-string-width@3.0.2:
     dependencies:
       fast-string-truncated-width: 3.0.3
+    optional: true
 
   fast-uri@3.1.9: {}
 
@@ -8080,6 +8126,7 @@ snapshots:
   fast-wrap-ansi@0.2.4:
     dependencies:
       fast-string-width: 3.0.2
+    optional: true
 
   fastify-plugin@5.1.0: {}
 
@@ -8171,7 +8218,8 @@ snapshots:
 
   gensync@1.0.0-beta.2: {}
 
-  get-caller-file@2.0.5: {}
+  get-caller-file@2.0.5:
+    optional: true
 
   get-east-asian-width@1.7.0: {}
 
@@ -8200,7 +8248,8 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
-  graphql@16.15.0: {}
+  graphql@16.15.0:
+    optional: true
 
   hashery@1.5.1:
     dependencies:
@@ -8234,6 +8283,7 @@ snapshots:
     dependencies:
       '@types/set-cookie-parser': 2.4.10
       set-cookie-parser: 3.2.3
+    optional: true
 
   helmet@8.3.1: {}
 
@@ -8298,7 +8348,8 @@ snapshots:
 
   is-extglob@2.1.1: {}
 
-  is-fullwidth-code-point@3.0.0: {}
+  is-fullwidth-code-point@3.0.0:
+    optional: true
 
   is-glob@4.0.3:
     dependencies:
@@ -8314,7 +8365,8 @@ snapshots:
 
   is-interactive@2.0.0: {}
 
-  is-node-process@1.2.0: {}
+  is-node-process@1.2.0:
+    optional: true
 
   is-number@7.0.0: {}
 
@@ -8982,8 +9034,10 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - '@types/node'
+    optional: true
 
-  mute-stream@3.0.0: {}
+  mute-stream@3.0.0:
+    optional: true
 
   nanoid@3.3.20: {}
 
@@ -9100,7 +9154,8 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  outvariant@1.4.3: {}
+  outvariant@1.4.3:
+    optional: true
 
   p-limit@2.3.0:
     dependencies:
@@ -9152,7 +9207,8 @@ snapshots:
 
   path-key@4.0.0: {}
 
-  path-to-regexp@6.3.0: {}
+  path-to-regexp@6.3.0:
+    optional: true
 
   pathe@2.0.3: {}
 
@@ -9440,7 +9496,8 @@ snapshots:
       mdast-util-to-markdown: 2.2.6
       unified: 11.0.5
 
-  require-directory@2.1.1: {}
+  require-directory@2.1.1:
+    optional: true
 
   require-from-string@2.0.2: {}
 
@@ -9453,7 +9510,8 @@ snapshots:
 
   ret@0.5.1: {}
 
-  rettime@0.11.13: {}
+  rettime@0.11.13:
+    optional: true
 
   reusify@1.1.0: {}
 
@@ -9509,7 +9567,8 @@ snapshots:
 
   semver@7.8.6: {}
 
-  set-cookie-parser@3.2.3: {}
+  set-cookie-parser@3.2.3:
+    optional: true
 
   set-cookie-parser@4.1.0: {}
 
@@ -9636,19 +9695,22 @@ snapshots:
 
   standard-as-callback@2.1.0: {}
 
-  statuses@2.0.2: {}
+  statuses@2.0.2:
+    optional: true
 
   std-env@4.3.0: {}
 
   stdin-discarder@0.2.2: {}
 
-  strict-event-emitter@0.5.1: {}
+  strict-event-emitter@0.5.1:
+    optional: true
 
   string-width@4.2.3:
     dependencies:
       emoji-regex: 8.0.0
       is-fullwidth-code-point: 3.0.0
       strip-ansi: 6.0.1
+    optional: true
 
   string-width@7.2.0:
     dependencies:
@@ -9698,7 +9760,8 @@ snapshots:
 
   systeminformation@5.33.37: {}
 
-  tagged-tag@1.0.0: {}
+  tagged-tag@1.0.0:
+    optional: true
 
   tailwindcss@4.3.5: {}
 
@@ -9779,6 +9842,7 @@ snapshots:
   type-fest@5.10.0:
     dependencies:
       tagged-tag: 1.0.0
+    optional: true
 
   typescript-eslint@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@5.9.3):
     dependencies:
@@ -9840,7 +9904,8 @@ snapshots:
 
   universalify@2.0.1: {}
 
-  until-async@3.0.3: {}
+  until-async@3.0.3:
+    optional: true
 
   update-browserslist-db@1.4.0(browserslist@4.30.0):
     dependencies:
@@ -9961,6 +10026,7 @@ snapshots:
       ansi-styles: 4.3.0
       string-width: 4.2.3
       strip-ansi: 6.0.1
+    optional: true
 
   wsl-utils@1.0.1:
     dependencies:
@@ -9973,11 +10039,13 @@ snapshots:
 
   xmlchars@2.2.0: {}
 
-  y18n@5.0.8: {}
+  y18n@5.0.8:
+    optional: true
 
   yallist@3.1.1: {}
 
-  yargs-parser@21.1.1: {}
+  yargs-parser@21.1.1:
+    optional: true
 
   yargs@17.7.3:
     dependencies:
@@ -9988,6 +10056,7 @@ snapshots:
       string-width: 4.2.3
       y18n: 5.0.8
       yargs-parser: 21.1.1
+    optional: true
 
   yocto-queue@0.1.0: {}
 

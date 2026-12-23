@@ -11,6 +11,7 @@ import { AppError, registerErrorHandlers } from './errors.ts';
 import { registerAuthRoutes } from './modules/auth/routes.ts';
 import { createIngestionQueue } from './modules/documents/queue.ts';
 import { registerChatRoutes } from './modules/chat/routes.ts';
+import { registerQueueAdmin } from './modules/admin/queue.ts';
 import type { setupChat } from './modules/chat/config.ts';
 import { registerDocumentRoutes } from './modules/documents/routes.ts';
 import { createStorage } from './modules/storage/s3.ts';
@@ -110,6 +111,9 @@ export function buildApp(options: AppOptions = {}) {
   );
   app.register((instance) => registerChatRoutes(instance, db, config, middleware, options.chat), {
     prefix: '/workspaces/:workspaceId',
+  });
+  app.register((instance) => registerQueueAdmin(instance, db, storage, queue, config, middleware), {
+    prefix: '/workspaces/:workspaceId/admin/queue',
   });
   return app;
 }

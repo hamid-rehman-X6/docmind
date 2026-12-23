@@ -4,7 +4,12 @@ import {
   FakeLlmProvider,
   OpenAIEmbeddingProvider,
   OpenAILlmProvider,
-  retrievalDefaults,
+  retrievalEnv,
+  retrievalConfig,
+  llmReranker,
+  cohereReranker,
+  fakeReranker,
+  noReranker,
 } from '@docmind/rag';
 
 const integer = (max: number) => z.coerce.number().int().min(1).max(max);
@@ -16,17 +21,8 @@ export const chatEnv = z
     CHAT_MODEL: z.string().trim().optional(),
     EMBEDDING_PROVIDER: z.enum(['fake', 'openai']).default('fake'),
     OPENAI_API_KEY: z.string().trim().optional(),
-    CHAT_MAX_OUTPUT_TOKENS: integer(4096).default(retrievalDefaults.maxOutputTokens),
+    ...retrievalEnv.shape,
     CHAT_FAKE_DELAY_MS: z.coerce.number().int().min(0).max(2000).default(4),
-    CHAT_VECTOR_K: integer(100).default(retrievalDefaults.vectorK),
-    CHAT_KEYWORD_K: integer(100).default(retrievalDefaults.keywordK),
-    CHAT_CONTEXT_CHUNKS: integer(20).default(retrievalDefaults.contextChunks),
-    CHAT_CONTEXT_TOKENS: integer(16000).default(retrievalDefaults.contextTokens),
-    CHAT_RRF_K: integer(1000).default(retrievalDefaults.rrfK),
-    CHAT_MIN_SIMILARITY: z.coerce.number().min(-1).max(1).default(retrievalDefaults.minSimilarity),
-    CHAT_HISTORY_MESSAGES: integer(50).default(retrievalDefaults.historyMessages),
-    CHAT_HISTORY_TOKENS: integer(8000).default(retrievalDefaults.historyTokens),
-    CHAT_REWRITE: bool.default(retrievalDefaults.rewrite),
     CHAT_INPUT_PRICE_PER_MILLION: price.default(0),
     CHAT_OUTPUT_PRICE_PER_MILLION: price.default(0),
     OPENAI_EMBEDDING_PRICE_PER_MILLION: price.default(0.02),
@@ -36,6 +32,18 @@ export const chatEnv = z
     CHAT_ALLOW_DEBUG: bool.default(false),
   })
   .superRefine((config, ctx) => {
+    if (config.RERANKER === 'llm' && config.CHAT_PROVIDER !== 'openai')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RERANKER'],
+        message: 'LLM reranking requires CHAT_PROVIDER=openai.',
+      });
+    if (config.RERANKER === 'cohere' && (!config.COHERE_API_KEY || !config.COHERE_RERANK_MODEL))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COHERE_RERANK_MODEL'],
+        message: 'Set the Cohere rerank model and key.',
+      });
     if (config.CHAT_PROVIDER === 'openai' && !config.CHAT_MODEL)
       ctx.addIssue({ code: 'custom', path: ['CHAT_MODEL'], message: 'Set the OpenAI chat model.' });
     if (
@@ -59,25 +67,23 @@ export function setupChat(c: ChatConfig) {
     c.EMBEDDING_PROVIDER === 'openai'
       ? new OpenAIEmbeddingProvider(c.OPENAI_API_KEY!)
       : new FakeEmbeddingProvider();
-  return {
-    llm,
-    embeddings,
-    config: {
-      vectorK: c.CHAT_VECTOR_K,
-      keywordK: c.CHAT_KEYWORD_K,
-      rrfK: c.CHAT_RRF_K,
-      contextChunks: c.CHAT_CONTEXT_CHUNKS,
-      contextTokens: c.CHAT_CONTEXT_TOKENS,
-      minSimilarity: c.CHAT_MIN_SIMILARITY,
-      historyMessages: c.CHAT_HISTORY_MESSAGES,
-      historyTokens: c.CHAT_HISTORY_TOKENS,
-      rewrite: c.CHAT_REWRITE,
-      maxOutputTokens: c.CHAT_MAX_OUTPUT_TOKENS,
-      prices: {
-        embed: c.EMBEDDING_PROVIDER === 'openai' ? c.OPENAI_EMBEDDING_PRICE_PER_MILLION : 0,
-        input: c.CHAT_PROVIDER === 'openai' ? c.CHAT_INPUT_PRICE_PER_MILLION : 0,
-        output: c.CHAT_PROVIDER === 'openai' ? c.CHAT_OUTPUT_PRICE_PER_MILLION : 0,
-      },
-    },
+  const prices = {
+    embed: c.EMBEDDING_PROVIDER === 'openai' ? c.OPENAI_EMBEDDING_PRICE_PER_MILLION : 0,
+    input: c.CHAT_PROVIDER === 'openai' ? c.CHAT_INPUT_PRICE_PER_MILLION : 0,
+    output: c.CHAT_PROVIDER === 'openai' ? c.CHAT_OUTPUT_PRICE_PER_MILLION : 0,
   };
+  const reranker =
+    c.RERANKER === 'llm'
+      ? llmReranker(llm, c.RERANK_CANDIDATE_TOKENS, prices.input, prices.output)
+      : c.RERANKER === 'cohere'
+        ? cohereReranker(
+            c.COHERE_RERANK_MODEL!,
+            c.COHERE_API_KEY!,
+            c.RERANK_CANDIDATE_TOKENS,
+            c.COHERE_RERANK_PRICE_PER_THOUSAND,
+          )
+        : c.RERANKER === 'fake'
+          ? fakeReranker
+          : noReranker;
+  return { llm, embeddings, reranker, config: retrievalConfig(c, prices) };
 }

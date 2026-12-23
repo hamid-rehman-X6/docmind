@@ -1,0 +1,17 @@
+Page 1 - Routing
+
+Support targets: critical 12 minutes, urgent 45 minutes, standard 5 business hours.
+
+The after-hours escalation coordinator is Mira Vale.
+
+Page 2 - Coverage
+
+The weekend help line opens at 08:30 UTC on Saturday.
+
+The winter support freeze begins on December 18 and ends on January 3.
+
+Page 3 - Tern support
+
+Tern version 3.2 support begins on October 9, 2027.
+
+Send failed Tern export examples to the Cedar Services queue.

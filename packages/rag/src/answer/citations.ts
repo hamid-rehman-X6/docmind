@@ -28,7 +28,11 @@ function outsideInlineCode(line: string, replace: (text: string) => string) {
   return output + replace(line.slice(start));
 }
 
-export function extractCitations(text: string, sources: SourceChunk[]) {
+export function extractCitations(
+  text: string,
+  sources: SourceChunk[],
+  onMarker?: (index: number) => void,
+) {
   const citations = new Map<number, AnswerCitation>();
   let fence: { char: string; length: number } | undefined;
   const clean = text
@@ -55,6 +59,7 @@ export function extractCitations(text: string, sources: SourceChunk[]) {
         outside.replace(/\\\[\d+\]|\[(\d+)\](?!\()/g, (whole, markerIndex: string | undefined) => {
           if (markerIndex === undefined) return whole;
           const index = Number(markerIndex);
+          onMarker?.(index);
           const source = sources[index - 1];
           if (!source) return '';
           if (!citations.has(index))

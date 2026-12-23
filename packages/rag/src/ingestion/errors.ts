@@ -17,6 +17,12 @@ const messages = {
   embeddingLimit: 'The input exceeds the embedding token limit.',
 } as const;
 
+export function safeIngestionFailure(value: string | null) {
+  for (const [category, message] of Object.entries(messages))
+    if (value === message) return { category, message };
+  return { category: 'ingestion_failed', message: 'Document ingestion failed. Please retry.' };
+}
+
 export class PermanentIngestionError extends Error {
   override name = 'PermanentIngestionError';
   readonly code: keyof typeof messages;

@@ -68,6 +68,12 @@ test('register, upload, index, cite and manage role access', async ({ page, brow
   await expect(page.getByText('Generation stopped', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Regenerate', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Open source 1' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retrieval details' }).click();
+  const inspector = page.getByRole('dialog', { name: 'Retrieval details' });
+  await expect(inspector.getByRole('heading', { name: 'Pipeline stages' })).toBeVisible();
+  await expect(inspector.getByText('two-pages.pdf', { exact: true }).first()).toBeVisible();
+  await inspector.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(inspector).toBeHidden();
   await expect(page.locator('.msg.assistant')).toHaveCount(1);
   await expect(page.locator('.msg.assistant')).toContainText(/page text for DocMind/);
   await page.getByRole('button', { name: 'Open source 1' }).click();
@@ -148,6 +154,11 @@ test('register, upload, index, cite and manage role access', async ({ page, brow
     await expect(m.getByRole('link', { name: 'Queue', exact: true })).toHaveCount(0);
     await m.goto(home + '/admin/queue');
     await expect(m.getByText('Administrator access required')).toBeVisible();
+    await m.goto(home + '/chat');
+    await m.getByRole('textbox', { name: 'Question', exact: true }).fill('DocMind');
+    await m.getByRole('button', { name: 'Send question' }).click();
+    await expect(m.getByRole('button', { name: 'Open source 1' })).toBeVisible();
+    await expect(m.getByRole('button', { name: 'Retrieval details' })).toHaveCount(0);
   } finally {
     await member.close();
   }
@@ -156,4 +167,15 @@ test('register, upload, index, cite and manage role access', async ({ page, brow
   await expect(page).toHaveURL(/\/login$/);
   await page.goto(home);
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
+test('quota warning is visible at eighty percent', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email address').fill('quota-fixture@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('Local-test-password-123');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('link', { name: /Quota checks/ }).click();
+  await page.getByRole('link', { name: 'Usage', exact: true }).click();
+  await expect(page.getByText(/Monthly quota warning/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
 });

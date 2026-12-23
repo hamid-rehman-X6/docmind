@@ -2,7 +2,8 @@
 import { Choice } from '@/components/ui/choice';
 import { useState } from 'react';
 import { usage } from '@docmind/shared/ui';
-import { base, useRead } from '@/lib/data';
+import { base, useRead, useAction, useWorkspace } from '@/lib/data';
+import { request } from '@/lib/api';
 import { Failure, Loading } from '@/components/ui/base';
 export function Chart({ points }: { points: { date: string; tokens: number }[] }) {
   const max = Math.max(1, ...points.map((d) => d.tokens));
@@ -19,12 +20,35 @@ export function Chart({ points }: { points: { date: string; tokens: number }[] }
   );
 }
 export function Usage({ id }: { id: string }) {
+  const workspace = useWorkspace(id);
+  const action = useAction();
   const [days, set] = useState('30'),
     q = useRead(base(id) + '/usage?days=' + days, usage);
   return (
     <>
       <header>
         <h1>Usage</h1>
+        {workspace.data && workspace.data.role !== 'member' && (
+          <button
+            disabled={action.isPending}
+            onClick={() =>
+              action.mutate(async () => {
+                const response = await request(base(id) + '/usage/export.csv?days=' + days);
+                const url = URL.createObjectURL(await response.blob());
+                try {
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'docmind-usage.csv';
+                  link.click();
+                } finally {
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }
+              })
+            }
+          >
+            Export CSV
+          </button>
+        )}
         <Choice
           label="Date range"
           value={days}
@@ -41,6 +65,13 @@ export function Usage({ id }: { id: string }) {
         <Loading />
       ) : (
         <>
+          {q.data.quotaStatus !== 'normal' && (
+            <p className="notice" role="status">
+              {q.data.quotaStatus === 'exceeded'
+                ? 'Monthly quota reached. New chat requests are paused.'
+                : 'Monthly quota warning: 80% or more used.'}
+            </p>
+          )}
           <div className="grid3">
             <div className="card">
               <small>Tokens</small>
@@ -52,7 +83,10 @@ export function Usage({ id }: { id: string }) {
             </div>
             <div className="card">
               <small>Monthly quota</small>
-              <h2>{q.data.quota.quota.toLocaleString()}</h2>
+              <h2>
+                {q.data.quota.used.toLocaleString()} / {q.data.quota.quota.toLocaleString()}
+              </h2>
+              <p>Projected this month {q.data.projectedMonthTokens.toLocaleString()} tokens</p>
               <progress
                 aria-label="Quota used"
                 value={q.data.quota.used}
@@ -66,19 +100,53 @@ export function Usage({ id }: { id: string }) {
           </div>
           {(
             [
-              ['By operation', q.data.operations],
-              ['By model', q.data.models],
+              ['By operation', q.data.operations, q.data.operationCosts],
+              ['By model', q.data.models, q.data.modelCosts],
             ] as const
-          ).map(([title, data]) => (
+          ).map(([title, data, costs]) => (
             <section className="card" key={String(title)}>
               <h2>{String(title)}</h2>
               {Object.entries(data).map(([key, value]) => (
                 <p key={key}>
-                  {key} · {value.toLocaleString()} tokens
+                  {key} · {value.toLocaleString()} tokens / ${(costs[key] ?? 0).toFixed(4)}
                 </p>
               ))}
             </section>
           ))}
+          {q.data.topUsers && (
+            <section className="card">
+              <h2>Top users</h2>
+              {!q.data.topUsers.length ? (
+                <p>No user usage in this range.</p>
+              ) : (
+                <div
+                  className="inspector-table"
+                  role="region"
+                  aria-label="Usage by user"
+                  tabIndex={0}
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">User</th>
+                        <th scope="col">Tokens</th>
+                        <th scope="col">Estimated cost</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {q.data.topUsers.map((user) => (
+                        <tr key={user.userId}>
+                          <td>{user.name}</td>
+                          <td>{user.tokens.toLocaleString()}</td>
+                          <td>${user.cost.toFixed(4)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
     </>

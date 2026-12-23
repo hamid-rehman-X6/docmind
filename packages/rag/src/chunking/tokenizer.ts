@@ -8,3 +8,9 @@ export function countTokens(text: string) {
   // Strings that resemble reserved tokens are ordinary document text.
   return tokenizer.encode(text, [], []).length;
 }
+
+export function truncateTokens(text: string, limit: number) {
+  tokenizer ??= new Tiktoken(cl100k);
+  const tokens = tokenizer.encode(text, [], []);
+  return tokens.length > limit ? tokenizer.decode(tokens.slice(0, limit)) : text;
+}

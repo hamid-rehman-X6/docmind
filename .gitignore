@@ -16,3 +16,6 @@ next-env.d.ts
 /apps/web/test-results/
 /apps/web/playwright-report/
 /scripts/codex-with-21st.ps1
+/evals/.cache/
+/evals/reports/*
+!/evals/reports/latest-summary.md

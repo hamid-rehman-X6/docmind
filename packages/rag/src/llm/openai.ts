@@ -79,7 +79,7 @@ export class OpenAILlmProvider implements LlmProvider {
       body: JSON.stringify({
         model: this.model,
         messages: request.messages,
-        temperature: 0.2,
+        temperature: request.temperature ?? 0.2,
         max_completion_tokens: request.maxOutputTokens,
         stream,
         store: false,

@@ -14,7 +14,11 @@ export async function beginDocumentIngestion(
 ) {
   const [row] = await db
     .update(documents)
-    .set({ attempts: sql`${documents.attempts} + 1`, errorMessage: null })
+    .set({
+      attempts: sql`${documents.attempts} + 1`,
+      errorMessage: null,
+      processingStartedAt: sql`coalesce(${documents.processingStartedAt}, now())`,
+    })
     .where(
       and(
         eq(documents.workspaceId, workspaceId),
@@ -46,6 +50,7 @@ export function finishDocumentIngestion(
     usage: Omit<RecordUsageInput, 'operation' | 'conversationId'>;
     now: Date;
   },
+  options: { recordUsage?: boolean; idForChunk?: (chunkIndex: number) => string } = {},
 ) {
   return db.transaction(async (tx) => {
     // Serialize quota commits for concurrent documents and lock the workspace before its document.
@@ -71,12 +76,14 @@ export function finishDocumentIngestion(
     const usage = await getMonthlyTokenUsage(tx, workspaceId, input.now);
     if (usage.totalTokens + input.usage.tokensIn > workspace.quota) return 'quota';
 
-    await writeDocumentChunks(tx, workspaceId, documentId, input.chunks);
+    await writeDocumentChunks(tx, workspaceId, documentId, input.chunks, options.idForChunk);
     await updateDocumentStatus(tx, workspaceId, documentId, 'indexed', null, {
       attempt: input.attempt,
       embeddingModel: input.usage.model,
+      indexedAt: input.now,
     });
-    await insertUsageLog(tx, workspaceId, { ...input.usage, operation: 'embed' });
+    if (options.recordUsage !== false)
+      await insertUsageLog(tx, workspaceId, { ...input.usage, operation: 'embed' });
     return 'indexed';
   });
 }
@@ -88,7 +95,7 @@ export async function prepareFailedIngestionRetry(
 ) {
   const [row] = await db
     .update(documents)
-    .set({ status: 'queued', errorMessage: null })
+    .set({ status: 'queued', errorMessage: null, processingStartedAt: null, indexedAt: null })
     .where(
       and(
         eq(documents.workspaceId, workspaceId),

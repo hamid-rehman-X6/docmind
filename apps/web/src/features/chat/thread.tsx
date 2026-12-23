@@ -13,10 +13,11 @@ import {
   type Citation,
   type Message,
 } from '@docmind/shared/ui';
-import { base, keys } from '@/lib/data';
+import { base, keys, useWorkspace } from '@/lib/data';
 import { api, request } from '@/lib/api';
 import { Failure, Loading } from '@/components/ui/base';
 import { Sources } from './sources';
+import { RetrievalInspector } from './inspector';
 import { readEvents } from './stream';
 const Answer = dynamic(() => import('./answer').then((m) => m.Answer), {
   loading: () => <span role="status">Rendering answer?</span>,
@@ -41,6 +42,9 @@ export function Thread({
     [error, fail] = useState(''),
     [source, open] = useState<Citation | null>(null),
     [announcement, announce] = useState('');
+  const [inspect, setInspect] = useState<string>();
+  const workspace = useWorkspace(id);
+  const canInspect = !!workspace.data && workspace.data.role !== 'member';
   const controller = useRef<AbortController | null>(null),
     end = useRef<HTMLDivElement>(null),
     stick = useRef(true);
@@ -190,6 +194,11 @@ export function Thread({
                   <Answer text={m.text} citations={m.citations} open={open} />
                   {m.status === 'stopped' && <small>Generation stopped</small>}
                   {m.status === 'error' && <small>Generation failed</small>}
+                  {canInspect && m.status !== 'streaming' && (
+                    <button type="button" onClick={() => setInspect(m.id)}>
+                      Retrieval details
+                    </button>
+                  )}
                   <button
                     aria-label="Copy answer"
                     onClick={() =>
@@ -261,6 +270,9 @@ export function Thread({
       <span className="sr-only" role="status">
         {announcement}
       </span>
+      {inspect && (
+        <RetrievalInspector id={id} messageId={inspect} close={() => setInspect(undefined)} />
+      )}
       <Sources source={source} close={() => open(null)} workspaceId={id} />
     </section>
   );
