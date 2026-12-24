@@ -4,7 +4,7 @@ DocMind is a multi-tenant retrieval-augmented generation (RAG) SaaS. Users creat
 
 ## Stack
 
-TypeScript and pnpm workspaces power the monorepo. The web app uses Next.js App Router and Tailwind CSS. The API uses Fastify and the worker uses BullMQ with Redis. Drizzle ORM manages PostgreSQL with pgvector. Shared schemas use Zod. Docker Compose runs PostgreSQL, Redis, and MinIO for local development. Vitest and ESLint provide test and lint tooling.
+TypeScript and pnpm workspaces power the monorepo. The web app uses Next.js App Router and Tailwind CSS. The API uses Fastify and the worker uses BullMQ with Redis. Drizzle ORM manages PostgreSQL with pgvector. Shared schemas use Zod. Docker Compose runs PostgreSQL and Redis for local development and provides an optional MinIO profile for isolated tests. Vitest and ESLint provide test and lint tooling.
 
 ## Folder responsibilities
 

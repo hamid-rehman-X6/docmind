@@ -25,7 +25,7 @@
     "eval:compare": "pnpm --filter @docmind/evals run compare",
     "eval:calibrate": "pnpm --filter @docmind/evals run calibrate",
     "docker:up": "docker compose up --wait",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose --profile minio down"
   },
   "devDependencies": {
     "@docmind/config": "workspace:*",
