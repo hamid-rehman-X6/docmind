@@ -49,6 +49,23 @@ test('workspace activity explains a failed upload, filters, and refreshes live',
   await page.getByRole('button', { name: 'Problems only' }).click();
   await expect(page).toHaveURL(/minSeverity=warning/);
   await expect(page.getByText(/no readable text/i).first()).toBeVisible();
+  await page.getByText('More filters', { exact: true }).click();
+  const severity = page.getByRole('combobox', { name: 'Severity' });
+  await expect(severity).toHaveText('Warning and above');
+  await severity.press('Enter');
+  const error = page.getByRole('option', { name: 'Error', exact: true });
+  await error.focus();
+  await error.press('Enter');
+  await expect(page).toHaveURL(/severity=error/);
+  await expect(severity).toHaveText('Error');
+  await expect(severity).toBeFocused();
+  await page.getByRole('combobox', { name: 'Outcome' }).click();
+  await page.getByRole('option', { name: 'Failure', exact: true }).click();
+  await expect(page).toHaveURL(/outcome=failure/);
+  await page.getByRole('combobox', { name: 'Actor' }).click();
+  await expect(page.getByRole('option', { name: 'Me', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByText('More filters', { exact: true }).click();
   await page.getByRole('button', { name: 'Everything', exact: true }).click();
   await expect(page.getByText('Activity review', { exact: true }).first()).toBeVisible();
   const create = await page.request.post('/api/workspaces/' + workspace.id + '/conversations', {
@@ -75,4 +92,16 @@ test('workspace activity explains a failed upload, filters, and refreshes live',
       await screenshotAndAudit(page, theme, width);
     }
   }
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  const filters = page.getByRole('dialog', { name: 'Activity filters' });
+  await filters.getByRole('combobox', { name: 'Outcome' }).click();
+  await expect(page.getByRole('option', { name: 'Failure', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(filters).toBeVisible();
+  await filters.getByRole('button', { name: 'Done' }).click();
+  const day = page.locator('.activity-day h2').first();
+  await day.evaluate((heading) => {
+    window.scrollBy(0, heading.getBoundingClientRect().top + 60);
+  });
+  await expect.poll(async () => Math.round((await day.boundingBox())?.y ?? -1)).toBe(0);
 });

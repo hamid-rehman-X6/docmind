@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, lt, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, lt, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from '../client.ts';
 import {
   documents,
   uploadDeletions,
+  users,
   workspaces,
   type NewDocument,
   type DocumentStatus,
@@ -65,11 +66,27 @@ export async function getDocument(db: Database, workspaceId: string, documentId:
   return document;
 }
 
+function selectDocumentsWithUploader(db: Database) {
+  return db
+    .select({ ...getTableColumns(documents), uploadedByName: users.name })
+    .from(documents)
+    .innerJoin(users, eq(users.id, documents.uploadedBy));
+}
+
+export async function getDocumentWithUploader(
+  db: Database,
+  workspaceId: string,
+  documentId: string,
+) {
+  const [document] = await selectDocumentsWithUploader(db).where(
+    and(eq(documents.workspaceId, workspaceId), eq(documents.id, documentId)),
+  );
+  return document;
+}
+
 export function listDocuments(db: Database, workspaceId: string, pagination: Pagination) {
   const { limit, offset, status } = paginationSchema.parse(pagination);
-  return db
-    .select()
-    .from(documents)
+  return selectDocumentsWithUploader(db)
     .where(and(eq(documents.workspaceId, workspaceId), status && eq(documents.status, status)))
     .orderBy(desc(documents.createdAt), desc(documents.id))
     .limit(limit)

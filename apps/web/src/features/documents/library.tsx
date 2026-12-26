@@ -74,7 +74,7 @@ export function Library({ id }: { id: string }) {
       {
         id: 'uploader',
         header: 'Uploaded by',
-        cell: () => <span title="Uploader details are unavailable">Unavailable</span>,
+        cell: ({ row }) => row.original.uploadedByName,
       },
       {
         accessorKey: 'createdAt',

@@ -4,6 +4,7 @@ import {
   deleteDocument,
   findDocumentByHash,
   getDocument,
+  getDocumentWithUploader,
   listDocuments,
   markDocumentEnqueued,
   queueDocument,
@@ -32,7 +33,7 @@ export function safeFilename(filename: string) {
   return sanitized.slice(0, 180) || 'document';
 }
 
-function documentView(document: Document) {
+function documentView(document: Document & { uploadedByName: string }) {
   const {
     id,
     filename,
@@ -41,6 +42,7 @@ function documentView(document: Document) {
     status,
     errorMessage,
     pageCount,
+    uploadedByName,
     attempts,
     createdAt,
     updatedAt,
@@ -53,13 +55,14 @@ function documentView(document: Document) {
     status,
     errorMessage,
     pageCount,
+    uploadedByName,
     attempts,
     createdAt,
     updatedAt,
   };
 }
 
-function requireDocument(document: Document | undefined) {
+function requireDocument<T extends Document>(document: T | undefined) {
   if (!document) throw new NotFound('Document not found.');
   return document;
 }
@@ -238,7 +241,9 @@ export function createDocumentService(
   }
 
   async function details(workspaceId: string, documentId: string) {
-    return documentView(requireDocument(await getDocument(db, workspaceId, documentId)));
+    return documentView(
+      requireDocument(await getDocumentWithUploader(db, workspaceId, documentId)),
+    );
   }
 
   async function list(workspaceId: string, pagination: z.output<typeof documentPagination>) {

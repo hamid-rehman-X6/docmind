@@ -129,19 +129,6 @@ export function Feed({
     <div ref={start} className="activity-feed">
       {offline && <p role="status">You’re offline. Previously loaded activity is still here.</p>}
       {tailError && !offline && <p role="status">Live updates are temporarily unavailable.</p>}
-      <div className="activity-new" aria-live="polite">
-        {pending.length > 0 && (
-          <button
-            onClick={() => {
-              setVisible((rows) => [...pending, ...rows]);
-              setPending([]);
-              start.current?.scrollIntoView({ block: 'start' });
-            }}
-          >
-            {new Set(pending.map((row) => row.id)).size} new events
-          </button>
-        )}
-      </div>
       {!items.length ? (
         <div className="activity-empty">
           <CircleCheck size={25} />
@@ -162,6 +149,19 @@ export function Feed({
         </button>
       )}
       {feed.error && <Failure error={feed.error} retry={feed.refetch} />}
+      <div className="activity-new" aria-live="polite">
+        {pending.length > 0 && (
+          <button
+            onClick={() => {
+              setVisible((rows) => [...pending, ...rows]);
+              setPending([]);
+              start.current?.scrollIntoView({ block: 'start' });
+            }}
+          >
+            {new Set(pending.map((row) => row.id)).size} new events
+          </button>
+        )}
+      </div>
     </div>
   );
 }

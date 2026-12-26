@@ -40,6 +40,7 @@ it('resumes completion after storage succeeds without uploading the bytes twice'
         sizeBytes: 1,
         status: 'queued',
         pageCount: null,
+        uploadedByName: 'Test User',
         errorMessage: null,
         attempts: 0,
         createdAt: 'now',

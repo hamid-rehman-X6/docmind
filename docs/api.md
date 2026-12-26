@@ -93,6 +93,8 @@ rm -f -- "$jar"
 
 All document routes require a Bearer token and workspace membership. Retry and delete require admin or owner. The base path is `/workspaces/:workspaceId/documents`.
 
+Document records in list, detail, upload completion, and retry responses include `uploadedByName`, the original uploader's current display name.
+
 | Method and suffix               | Request                                                              | Success                                                                            |
 | ------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `POST /upload-url`              | `filename`, `mimeType`, `sizeBytes`, `sha256`                        | `201` with `documentId`, `uploadUrl`, `headers`, and `expiresAt`                   |

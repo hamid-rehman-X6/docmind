@@ -1300,21 +1300,26 @@ progress::-moz-progress-bar {
 .activity-category input {
   width: auto;
 }
-.activity-filter-grid label {
-  min-width: 7rem;
-  flex: 1;
+.activity-filter-grid {
+  align-items: stretch;
+}
+.activity-filter-grid > * {
+  min-width: 0;
+  flex: 1 1 9rem;
 }
 .activity-mobile-filters {
   display: none;
 }
 .activity-timeline {
+  isolation: isolate;
+  overflow: clip;
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
   background: hsl(var(--surface));
 }
 .activity-day h2 {
   position: sticky;
-  top: 3.65rem;
+  inset-block-start: 0;
   z-index: 1;
   margin: 0;
   background: hsl(var(--surface-elevated));
@@ -1322,9 +1327,6 @@ progress::-moz-progress-bar {
   font-size: 0.82rem;
   padding: 0.6rem 1rem;
   border-block-end: 1px solid hsl(var(--border));
-}
-.activity-day:first-child h2 {
-  border-radius: var(--radius) var(--radius) 0 0;
 }
 .activity-day ol,
 .activity-related {
@@ -1426,12 +1428,13 @@ progress::-moz-progress-bar {
 }
 .activity-new {
   position: sticky;
-  top: 3.7rem;
+  inset-block-end: 1rem;
   z-index: 2;
-  text-align: center;
+  width: fit-content;
+  margin-inline-start: auto;
 }
 .activity-new:not(:empty) {
-  margin-bottom: 0.5rem;
+  padding: 0.5rem 1rem;
 }
 .activity-facts {
   display: grid;

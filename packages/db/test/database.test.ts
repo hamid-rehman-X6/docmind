@@ -208,7 +208,9 @@ describe.skipIf(databaseUrl === undefined)('database integration', () => {
     });
     await expect(getMembership(db, b.user.id, a.workspace.id)).resolves.toBeUndefined();
     await expect(getDocument(db, a.workspace.id, bDocument.id)).resolves.toBeUndefined();
-    await expect(listDocuments(db, a.workspace.id, { limit: 10 })).resolves.toEqual([aDocument]);
+    await expect(listDocuments(db, a.workspace.id, { limit: 10 })).resolves.toEqual([
+      { ...aDocument, uploadedByName: a.user.name },
+    ]);
     await expect(
       updateDocumentStatus(db, a.workspace.id, aDocument.id, 'failed', 'Test failure'),
     ).resolves.toMatchObject({ status: 'failed', errorMessage: 'Test failure' });

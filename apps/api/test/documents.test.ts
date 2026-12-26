@@ -51,12 +51,12 @@ function send(method: Method, url: string, token?: string, payload?: Record<stri
   });
 }
 
-async function register() {
+async function register(name = 'Test User') {
   const email = `${randomUUID()}@example.test`;
   const registration = await send('POST', '/auth/register', undefined, {
     email,
     password,
-    name: 'Test User',
+    name,
     workspaceName: 'Uploads',
   });
   expect(registration.statusCode).toBe(201);
@@ -322,8 +322,8 @@ describe.skipIf(!databaseUrl)('direct document uploads', () => {
   });
 
   test('enforces tenant isolation and member/admin access for every document operation', async () => {
-    const owner = await register();
-    const visitor = await register();
+    const owner = await register('Workspace Owner');
+    const visitor = await register('Document Contributor');
     const admin = await register();
     const upload = await reserve(owner);
     const path = `${owner.path}/${upload.documentId}`;
@@ -351,7 +351,24 @@ describe.skipIf(!databaseUrl)('direct document uploads', () => {
       ).toBe(201);
     }
     const memberUpload = await reserve({ ...owner, token: visitor.token }, 'second');
-    expect((await send('GET', owner.path, visitor.token)).statusCode).toBe(200);
+    const list = await send('GET', owner.path, visitor.token);
+    expect(list.statusCode).toBe(200);
+    expect(list.json().documents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: upload.documentId, uploadedByName: 'Workspace Owner' }),
+        expect.objectContaining({
+          id: memberUpload.documentId,
+          uploadedByName: 'Document Contributor',
+        }),
+      ]),
+    );
+    const memberDocument = await send(
+      'GET',
+      `${owner.path}/${memberUpload.documentId}`,
+      owner.token,
+    );
+    expect(memberDocument.statusCode).toBe(200);
+    expect(memberDocument.json()).toMatchObject({ uploadedByName: 'Document Contributor' });
     expect((await send('POST', `${path}/retry`, visitor.token)).statusCode).toBe(403);
     expect((await send('DELETE', path, visitor.token)).statusCode).toBe(403);
     expect((await send('POST', `${path}/retry`, admin.token)).statusCode).toBe(409);

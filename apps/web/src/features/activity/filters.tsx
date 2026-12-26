@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { categories, severities, outcomes } from '@docmind/shared/activity-contract';
 import { Modal } from '@/components/ui/base';
+import { Choice } from '@/components/ui/choice';
 import { display } from './timeline';
 
 export type FilterChange = (
@@ -10,6 +11,9 @@ export type FilterChange = (
   reset?: boolean,
   replace?: boolean,
 ) => void;
+
+const unfiltered = 'any';
+
 export function FilterBar({
   params,
   admin,
@@ -35,6 +39,27 @@ export function FilterBar({
   const options = admin
     ? categories
     : (['workspace', 'document', 'ingestion', 'chat', 'retrieval'] as const);
+  const severity = params.get('severity');
+  const minSeverity = params.get('minSeverity');
+  const severityChoices = [
+    { value: unfiltered, label: 'Any severity' },
+    ...severities.map((value) => ({ value, label: display(value) })),
+  ];
+  const selectedSeverity = severity || (minSeverity ? 'minimum' : unfiltered);
+  if (severity?.includes(',')) {
+    severityChoices.push({ value: severity, label: 'Selected severities' });
+  } else if (minSeverity && !severity) {
+    severityChoices.push({ value: 'minimum', label: `${display(minSeverity)} and above` });
+  }
+  const selectedActor = params.get('actorUserId') || unfiltered;
+  const actorChoices = [{ value: unfiltered, label: 'Anyone' }];
+  if (actor) actorChoices.push({ value: actor, label: 'Me' });
+  for (const person of actors ?? []) {
+    if (person.userId !== actor) actorChoices.push({ value: person.userId, label: person.name });
+  }
+  if (!actorChoices.some((option) => option.value === selectedActor)) {
+    actorChoices.push({ value: selectedActor, label: 'Selected member' });
+  }
   const fields = (
     <>
       <fieldset className="activity-category">
@@ -58,56 +83,38 @@ export function FilterBar({
         ))}
       </fieldset>
       <div className="activity-filter-grid">
-        <label>
-          Severity
-          <select
-            value={params.get('severity') ?? ''}
-            onChange={(e) => change({ severity: e.target.value, minSeverity: '' })}
-          >
-            <option value="">Any severity</option>
-            {severities.map((s) => (
-              <option key={s} value={s}>
-                {display(s)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Outcome
-          <select
-            value={params.get('outcome') ?? ''}
-            onChange={(e) => change({ outcome: e.target.value })}
-          >
-            <option value="">Any outcome</option>
-            {outcomes.map((s) => (
-              <option key={s} value={s}>
-                {display(s)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Actor
-          <select
-            value={params.get('actorUserId') ?? ''}
-            onChange={(e) => change({ actorUserId: e.target.value })}
-          >
-            <option value="">Anyone</option>
-            {actor && <option value={actor}>Me</option>}
-            {actors
-              ?.filter((person) => person.userId !== actor)
-              .map((person) => (
-                <option key={person.userId} value={person.userId}>
-                  {person.name}
-                </option>
-              ))}
-            {params.get('actorUserId') &&
-              params.get('actorUserId') !== actor &&
-              !actors?.some((person) => person.userId === params.get('actorUserId')) && (
-                <option value={params.get('actorUserId')!}>Selected member</option>
-              )}
-          </select>
-        </label>
+        <div className="control">
+          <span>Severity</span>
+          <Choice
+            label="Severity"
+            value={selectedSeverity}
+            options={severityChoices}
+            onValueChange={(value) =>
+              change({ severity: value === unfiltered ? '' : value, minSeverity: '' })
+            }
+          />
+        </div>
+        <div className="control">
+          <span>Outcome</span>
+          <Choice
+            label="Outcome"
+            value={params.get('outcome') || unfiltered}
+            options={[
+              { value: unfiltered, label: 'Any outcome' },
+              ...outcomes.map((value) => ({ value, label: display(value) })),
+            ]}
+            onValueChange={(value) => change({ outcome: value === unfiltered ? '' : value })}
+          />
+        </div>
+        <div className="control">
+          <span>Actor</span>
+          <Choice
+            label="Actor"
+            value={selectedActor}
+            options={actorChoices}
+            onValueChange={(value) => change({ actorUserId: value === unfiltered ? '' : value })}
+          />
+        </div>
         {(['from', 'to'] as const).map((key) => (
           <label key={key}>
             {key === 'from' ? 'From (UTC)' : 'Before (UTC)'}

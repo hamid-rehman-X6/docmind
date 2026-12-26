@@ -35,6 +35,7 @@ export const documentSchema = z.object({
   sizeBytes: z.number(),
   status: z.enum(statuses),
   pageCount: z.number().nullable(),
+  uploadedByName: z.string(),
   errorMessage: z.string().nullable(),
   attempts: z.number(),
   createdAt: z.string(),

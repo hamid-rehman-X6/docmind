@@ -57,6 +57,7 @@ test('register, upload, index, cite and manage role access', async ({ page, brow
   await expect(page.getByRole('cell', { name: 'indexed', exact: true })).toBeVisible({
     timeout: 60000,
   });
+  await expect(page.getByRole('cell', { name: 'Morgan Lane', exact: true })).toBeVisible();
   await capture(page, 'documents-light-desktop');
   await audit(page);
   await page.getByRole('link', { name: 'Chat', exact: true }).click();
