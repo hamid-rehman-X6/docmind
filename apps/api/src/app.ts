@@ -1,3 +1,6 @@
+import { validRequestId } from '@docmind/shared';
+import { createActivityService } from './modules/activity/service.ts';
+import { registerActivityRoutes } from './modules/activity/routes.ts';
 import { randomUUID } from 'node:crypto';
 import type { Writable } from 'node:stream';
 import { checkDatabaseConnection, createDatabase } from '@docmind/db';
@@ -37,7 +40,8 @@ export function buildApp(options: AppOptions = {}) {
 
   const app = Fastify({
     requestIdHeader: false,
-    genReqId: () => randomUUID(),
+    logController: new Fastify.LogController({ requestIdLogLabel: 'request_id' }),
+    genReqId: (request) => validRequestId(request.headers['x-request-id']) ?? randomUUID(),
     logger: {
       stream: options.logStream,
       serializers: { req: (request) => ({ method: request.method }) },
@@ -63,18 +67,22 @@ export function buildApp(options: AppOptions = {}) {
       },
     },
   });
+  const activity = createActivityService(db, app.log, options.env ?? process.env);
+  app.decorateRequest('activity', { getter: () => activity });
   app.decorateRequest('user', null);
   app.decorateRequest('workspace', null);
   app.addHook('onClose', async () => {
+    await activity.shutdown();
     storage.close();
     await Promise.all([queue.close(), close()]);
   });
   if (config.NODE_ENV !== 'production') app.addHook('onReady', () => storage.ensureBucket());
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+    request.log = request.log.child({ correlation_id: request.id });
   });
   app.setValidatorCompiler(zodValidator);
-  registerErrorHandlers(app);
+  registerErrorHandlers(app, db);
   app.register(cors, {
     origin: (origin, callback) => callback(null, origin === config.CORS_ORIGIN),
     credentials: true,
@@ -95,7 +103,7 @@ export function buildApp(options: AppOptions = {}) {
     } catch {
       throw new AppError(503, 'DATABASE_UNAVAILABLE', 'Database unavailable.');
     }
-    return { status: 'ok' };
+    return { status: 'ok', activity: activity.metrics() };
   });
   app.register((instance) => registerAuthRoutes(instance, db, config, access, middleware), {
     prefix: '/auth',
@@ -115,5 +123,10 @@ export function buildApp(options: AppOptions = {}) {
   app.register((instance) => registerQueueAdmin(instance, db, storage, queue, config, middleware), {
     prefix: '/workspaces/:workspaceId/admin/queue',
   });
+  app.register(
+    (instance) =>
+      registerActivityRoutes(instance, db, queue, storage, middleware, options.env ?? process.env),
+    { prefix: '/workspaces/:workspaceId' },
+  );
   return app;
 }

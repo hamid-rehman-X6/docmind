@@ -211,3 +211,19 @@ The bulk action reuses the existing document retry service. Repeating a snapshot
 - `GET /messages/:messageId/debug` serves an admin or owner who created the conversation in this workspace. It returns null for an answer without a trace. It includes a bounded rewritten query, stage timings, model names, gate and fallback, token counts, and candidate positions, scores and safe snippets. Members receive 403 and messages outside the permitted conversations receive 404. Prompts and vectors are excluded.
 - `GET /usage` adds zero-filled chart dates, estimated model and operation costs, `projectedMonthTokens`, and `quotaStatus` at the 80% and 100% thresholds. Admins and owners also receive the top ten users by selected-range tokens.
 - `GET /usage/export.csv` streams usage rows for the same range to admins and owners. Fields are quoted and cells that could start a spreadsheet formula are neutralized.
+
+## Workspace activity
+
+All routes use the `/workspaces/:workspaceId` prefix and require workspace membership. Static export and summary routes are resolved before event IDs. The same visibility policy applies to feeds, related rows, summary counts, and export. Non-visible event IDs return 404.
+
+| Method | Path                                | Result                                                                                                        |
+| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/activity`                         | `{ items, nextCursor, latestCursor }` with up to 100 events                                                   |
+| GET    | `/activity/:eventId`                | `{ event, related }` with up to 50 related rows                                                               |
+| GET    | `/activity/summary`                 | Severity and category counts, processing and answer totals, error rate, top failing actions, and latest error |
+| GET    | `/activity/export?format=csv\|json` | Admin or owner. Streams a bounded date range and row count                                                    |
+| GET    | `/admin/system-status`              | Admin or owner. Dependency checks, worker heartbeat, workspace queue backlog, and recent dependency failures  |
+
+The list accepts comma-separated or repeated `category` and `severity`, `minSeverity`, `outcome`, `actorUserId`, `targetType`, `targetId`, `correlationId`, `action`, `q`, `from`, `to`, and `limit`. Dates use ISO timestamps with a timezone and the end is exclusive. Continue backwards with `cursor`. For live events, send `after` with the last `latestCursor` to receive newer entries in chronological order. Use the opaque cursor with the same filters.
+
+JSON errors include `error.requestId` and send the same value in `X-Request-Id`. A valid incoming request ID is preserved. Streamed chat errors also carry a reference. See [Workspace activity log](activity-log.md) for visibility and retention.

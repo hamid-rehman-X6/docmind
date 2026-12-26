@@ -6,7 +6,7 @@ import type { AccessTokens } from './access.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
-    user: { id: string } | null;
+    user: { id: string; name?: string } | null;
     workspace: { id: string; role: WorkspaceRole } | null;
   }
 }
@@ -40,8 +40,8 @@ export function createAuthMiddleware(db: Database, access: AccessTokens) {
       const workspaceId = parsed.data.workspaceId;
       const membership = await getMembership(db, userIdOf(request), workspaceId);
       if (!membership) throw new NotFound('Workspace not found.');
-      if (!hasWorkspaceRole(membership.role, minimum)) throw new Forbidden();
       request.workspace = { id: workspaceId, role: membership.role };
+      if (!hasWorkspaceRole(membership.role, minimum)) throw new Forbidden();
     };
   }
 

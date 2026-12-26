@@ -224,13 +224,19 @@ describe.skipIf(!databaseUrl)('direct document uploads', () => {
     expect(incorrectLength.status).toBe(403);
     expect((await put(upload)).status).toBe(200);
     expect((await put(upload)).status).toBe(412);
-    for (const result of await Promise.all([complete(owner, upload), complete(owner, upload)])) {
+    const requests = await Promise.all([complete(owner, upload), complete(owner, upload)]);
+    for (const result of requests) {
       expect(result.statusCode).toBe(200);
       expect(result.json()).toMatchObject({ id: upload.documentId, status: 'queued' });
     }
 
     const job = await queue?.getJob(upload.documentId);
-    expect(job?.data).toEqual({ documentId: upload.documentId, workspaceId: owner.workspaceId });
+    expect(job?.data).toEqual({
+      documentId: upload.documentId,
+      workspaceId: owner.workspaceId,
+      requestId: expect.any(String),
+    });
+    expect(requests.map((result) => result.headers['x-request-id'])).toContain(job?.data.requestId);
     const matching = (
       await queue?.getJobs(['waiting', 'delayed', 'failed', 'active', 'completed'])
     )?.filter(({ data }) => data.documentId === upload.documentId);

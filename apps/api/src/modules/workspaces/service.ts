@@ -11,8 +11,16 @@ import {
   WorkspaceMutationError,
   type Database,
   type WorkspaceRole,
+  type WorkspaceAudit,
 } from '@docmind/db';
-import { BadRequest, Conflict, Forbidden, NotFound, Unauthorized } from '../../errors.ts';
+import {
+  BadRequest,
+  Conflict,
+  Forbidden,
+  LastOwnerConflict,
+  NotFound,
+  Unauthorized,
+} from '../../errors.ts';
 import { workspaceSlug } from './slug.ts';
 
 async function workspaceResult<T>(operation: Promise<T>): Promise<T> {
@@ -32,7 +40,7 @@ async function workspaceResult<T>(operation: Promise<T>): Promise<T> {
       case 'NAME_MISMATCH':
         throw new BadRequest('Confirmation must match the workspace name.');
       case 'LAST_OWNER':
-        throw new Conflict('The workspace must retain at least one owner.');
+        throw new LastOwnerConflict('The workspace must retain at least one owner.');
       case 'DUPLICATE_MEMBER':
         throw new Conflict('The user is already a workspace member.');
     }
@@ -58,14 +66,19 @@ export function createWorkspaceService(db: Database) {
     },
     rename: (workspaceId: string, userId: string, name: string) =>
       workspaceResult(renameWorkspace(db, workspaceId, userId, name)),
-    delete: (workspaceId: string, userId: string, confirmName: string) =>
-      workspaceResult(deleteWorkspace(db, workspaceId, userId, confirmName)),
+    delete: (workspaceId: string, userId: string, confirmName: string, audit?: WorkspaceAudit) =>
+      workspaceResult(deleteWorkspace(db, workspaceId, userId, confirmName, audit)),
     members: (workspaceId: string) => listWorkspaceMembers(db, workspaceId),
     addMember: (workspaceId: string, userId: string, email: string, role: WorkspaceRole) =>
       workspaceResult(addWorkspaceMember(db, workspaceId, userId, email, role)),
-    changeRole: (workspaceId: string, userId: string, memberId: string, role: WorkspaceRole) =>
-      workspaceResult(changeWorkspaceMemberRole(db, workspaceId, userId, memberId, role)),
-    removeMember: (workspaceId: string, userId: string, memberId: string) =>
-      workspaceResult(removeWorkspaceMember(db, workspaceId, userId, memberId)),
+    changeRole: (
+      workspaceId: string,
+      userId: string,
+      memberId: string,
+      role: WorkspaceRole,
+      audit?: WorkspaceAudit,
+    ) => workspaceResult(changeWorkspaceMemberRole(db, workspaceId, userId, memberId, role, audit)),
+    removeMember: (workspaceId: string, userId: string, memberId: string, audit?: WorkspaceAudit) =>
+      workspaceResult(removeWorkspaceMember(db, workspaceId, userId, memberId, audit)),
   };
 }

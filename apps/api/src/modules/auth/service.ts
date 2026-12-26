@@ -17,6 +17,7 @@ import type { AccessTokens } from '../../security/access.ts';
 import { workspaceSlug } from '../workspaces/slug.ts';
 import type { loginSchema, registerSchema } from './schemas.ts';
 
+type LoginEvent = (userId: string, success: boolean) => void;
 type RefreshMetadata = { userAgent: string | null; ip: string };
 
 function tokenHash(token: string) {
@@ -63,32 +64,44 @@ export async function createAuthService(
     }
   }
 
-  async function login(input: z.output<typeof loginSchema>, metadata: RefreshMetadata) {
+  async function login(
+    input: z.output<typeof loginSchema>,
+    metadata: RefreshMetadata,
+    onLogin?: LoginEvent,
+  ) {
     const user = await getUserByEmail(db, input.email);
     const usableHash = user?.passwordHash.startsWith('$argon2id$') ? user.passwordHash : undefined;
     const matches = await verify(usableHash ?? dummyHash, input.password).catch(async () => {
       await verify(dummyHash, input.password);
       return false;
     });
-    if (!user || !usableHash || !matches) throw new Unauthorized('Invalid credentials');
+    if (!user || !usableHash || !matches) {
+      if (user) onLogin?.(user.id, false);
+      throw new Unauthorized('Invalid credentials');
+    }
 
     const refresh = newRefreshToken(metadata);
     if (!(await createRefreshToken(db, user.id, refresh.row)))
       throw new Unauthorized('Invalid credentials');
+    onLogin?.(user.id, true);
     return { accessToken: await access.sign(user.id), refreshToken: refresh.token };
   }
 
-  async function refresh(token: string | undefined, metadata: RefreshMetadata) {
+  async function refresh(
+    token: string | undefined,
+    metadata: RefreshMetadata,
+    onReuse?: (userId: string) => void,
+  ) {
     if (!validRefreshToken(token)) throw new Unauthorized('Invalid refresh token.');
 
     const replacement = newRefreshToken(metadata);
-    const result = await rotateRefreshToken(db, tokenHash(token), replacement.row);
+    const result = await rotateRefreshToken(db, tokenHash(token), replacement.row, onReuse);
     if (result.status !== 'rotated') throw new Unauthorized('Invalid refresh token.');
     return { accessToken: await access.sign(result.userId), refreshToken: replacement.token };
   }
 
   async function logout(token: string | undefined) {
-    if (validRefreshToken(token)) await revokeRefreshToken(db, tokenHash(token));
+    if (validRefreshToken(token)) return revokeRefreshToken(db, tokenHash(token));
   }
 
   async function me(userId: string) {

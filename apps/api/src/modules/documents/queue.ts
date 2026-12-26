@@ -59,7 +59,23 @@ export function createIngestionQueue(redisUrl: string, prefix: string) {
       ? job.failedReason || null
       : null;
   }
-  return { enqueueIngestion, inspectFailure, close: () => queue.close() };
+  return {
+    enqueueIngestion,
+    inspectFailure,
+    close: () => queue.close(),
+    async ping() {
+      await (await queue.client).get(prefix + ':docmind:worker-heartbeat');
+    },
+    async workerHeartbeat() {
+      const client = await queue.client;
+      const [current, last] = await Promise.all([
+        client.get(prefix + ':docmind:worker-heartbeat'),
+        client.get(prefix + ':docmind:worker-last-seen'),
+      ]);
+      const time = Number(current ?? last);
+      return Number.isFinite(time) && time > 0 ? new Date(time).toISOString() : null;
+    },
+  };
 }
 
 export type IngestionQueue = ReturnType<typeof createIngestionQueue>;

@@ -9,3 +9,4 @@ export * from './queue-admin.ts';
 export * from './refresh-tokens.ts';
 export * from './usage.ts';
 export * from './workspaces.ts';
+export * from './activity.ts';

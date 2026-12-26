@@ -103,3 +103,21 @@ The inspector uses stored rankings and fresh, bounded excerpts from the same wor
 The Next App Router serves the public site and the protected workspace shell. The Next proxy uses the presence of the HttpOnly refresh cookie for navigation. The API remains authoritative for every permission check. A narrow auth route handler adapts the cookie path for same-site refresh and page navigation. The typed fetch client coalesces refresh calls and retries unauthorized requests once. TanStack Query keys include workspace paths. Digital document transfers use Web Crypto or an incremental SHA-256 implementation, direct signed PUTs with XMLHttpRequest progress, and conditional status polling.
 
 Workspace screens use the real API. Chat passes SSE through the Next.js API rewrite. The public landing preview is an illustrative product example. UI research, tokens and dependencies are recorded in [ui-plan.md](ui-plan.md).
+
+## Activity event delivery
+
+```mermaid
+flowchart LR
+  API[Workspace services] --> Emit[Typed activity catalog and redaction]
+  Worker[Ingestion worker] --> Emit
+  Emit --> Buffer[Bounded process-local buffer]
+  Buffer --> DB[(Workspace activity events)]
+  Emit --> Transaction[Audited mutation transaction]
+  Transaction --> DB
+  DB --> View[Scoped activity API]
+  View --> UI[Timeline, exports and status]
+  API --> Pino[Technical stdout logs]
+  Worker --> Pino
+```
+
+Request IDs connect HTTP errors, pino records and activity entries. Document operations use the document ID as the ingestion correlation and job ID. Worker retries use the document ID, persisted attempt and action as the deduplication key. Audited changes persist their events in the same database transaction. Operational writes flush in bounded batches and at graceful shutdown. Each API query applies tenant scope and the caller's visibility. See [Activity log](activity-log.md).

@@ -18,9 +18,11 @@ export function Modal({
   close,
   children,
   drawer = false,
+  placement,
   restoreFocus,
 }: {
   drawer?: boolean;
+  placement?: 'right' | 'bottom';
   restoreFocus?: () => void;
   title: string;
   open: boolean;
@@ -46,7 +48,13 @@ export function Modal({
               : undefined
           }
           aria-describedby={undefined}
-          className={drawer ? 'modal nav-drawer' : 'modal'}
+          className={
+            placement
+              ? 'modal activity-modal activity-modal-' + placement
+              : drawer
+                ? 'modal nav-drawer'
+                : 'modal'
+          }
         >
           <header>
             <Dialog.Title>{title}</Dialog.Title>

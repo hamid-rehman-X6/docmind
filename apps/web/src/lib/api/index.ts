@@ -11,6 +11,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly documentId?: string,
+    readonly requestId?: string,
   ) {
     super(message);
   }
@@ -23,6 +24,7 @@ export async function errorOf(r: Response) {
     e?.code ?? 'REQUEST_FAILED',
     e?.message ?? 'The request could not be completed.',
     e?.documentId,
+    e?.requestId ?? r.headers.get('x-request-id') ?? undefined,
   );
 }
 function refresh() {

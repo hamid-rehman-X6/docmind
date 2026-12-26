@@ -147,7 +147,10 @@ describe.skipIf(baseUrl === undefined)('authentication and workspaces', () => {
     expect(String(cookie)).toMatch(/SameSite=Lax/);
     expect(String(cookie)).toMatch(/Path=\/auth/);
     expect(decodeJwt(owner.token)).toEqual({ sub: owner.user.id, exp: expect.any(Number) });
-    expect((await send('GET', '/health')).json()).toEqual({ status: 'ok' });
+    expect((await send('GET', '/health')).json()).toMatchObject({
+      status: 'ok',
+      activity: { written: expect.any(Number) },
+    });
 
     const me = await send('GET', '/auth/me', { token: owner.token });
     expect(me.json()).toMatchObject({
@@ -193,10 +196,15 @@ describe.skipIf(baseUrl === undefined)('authentication and workspaces', () => {
     });
     expect(wrong.statusCode).toBe(401);
     expect(unknown.statusCode).toBe(401);
-    expect(wrong.json()).toEqual({
-      error: { code: 'UNAUTHORIZED', message: 'Invalid credentials' },
-    });
-    expect(unknown.json()).toEqual(wrong.json());
+    for (const response of [wrong, unknown]) {
+      expect(response.json()).toEqual({
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'Invalid credentials',
+          requestId: response.headers['x-request-id'],
+        },
+      });
+    }
   });
 
   test('rejects missing, expired, and tampered access tokens', async () => {
@@ -256,7 +264,11 @@ describe.skipIf(baseUrl === undefined)('authentication and workspaces', () => {
     ])) {
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({
-        error: { code: 'NOT_FOUND', message: 'Workspace not found.' },
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Workspace not found.',
+          requestId: response.headers['x-request-id'],
+        },
       });
     }
     expect((await send('GET', '/workspaces', options)).json()).toMatchObject({
@@ -418,7 +430,7 @@ describe.skipIf(baseUrl === undefined)('authentication and workspaces', () => {
       expect(logs).not.toContain(secret);
       expect(me.payload).not.toContain(secret);
     }
-    expect(logs).toContain('reqId');
+    expect(logs).toContain('request_id');
   }, 15_000);
 
   test('restricts CORS and denies refresh requests from an untrusted origin', async () => {

@@ -17,6 +17,7 @@
     "db:migrate": "pnpm --filter @docmind/db migrate",
     "db:generate": "pnpm --filter @docmind/db generate",
     "db:seed": "pnpm --filter @docmind/db seed",
+    "cleanup:activity": "node --conditions=docmind-source --env-file-if-exists=.env packages/db/scripts/cleanup-activity.ts",
     "cleanup:uploads": "pnpm --filter @docmind/api cleanup:uploads",
     "worker:start": "pnpm --filter @docmind/worker start",
     "queue:failed": "pnpm --filter @docmind/worker queue:failed",

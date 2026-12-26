@@ -1,10 +1,12 @@
-import type { Database } from '@docmind/db';
+import { getDocument, type Database } from '@docmind/db';
 import type { FastifyInstance } from 'fastify';
 import type { ApiConfig } from '../../config.ts';
 import { userIdOf, workspaceOf, type AuthMiddleware } from '../../security/middleware.ts';
 import type { ZodProvider } from '../../validation.ts';
 import type { Storage } from '../storage/s3.ts';
 import type { IngestionQueue } from './queue.ts';
+import { AppError } from '../../errors.ts';
+import { auditRequest, requestActivity } from '../activity/service.ts';
 import { documentPagination, documentParams, uploadRequest, workspaceParams } from './schemas.ts';
 import { createDocumentService } from './service.ts';
 
@@ -29,18 +31,89 @@ export async function registerDocumentRoutes(
     '/upload-url',
     { schema: { params: workspaceParams, body: uploadRequest }, preHandler: member },
     async (request, reply) => {
-      const reservation = await service.requestUpload(
-        workspaceOf(request).id,
-        userIdOf(request),
-        request.body,
-      );
-      return reply.code(201).send(reservation);
+      const workspace = workspaceOf(request).id;
+      try {
+        const reservation = await service.requestUpload(
+          workspace,
+          userIdOf(request),
+          request.body,
+          (id, filename) => {
+            requestActivity(
+              request,
+              'document.upload.requested',
+              { targetType: 'document', targetId: id, targetLabel: filename, correlationId: id },
+              { bytes: request.body.sizeBytes },
+            );
+          },
+        );
+        return reply.code(201).send(reservation);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'DUPLICATE_DOCUMENT') {
+          const id = error.details?.documentId;
+          requestActivity(
+            request,
+            'document.upload.duplicate_rejected',
+            {
+              targetType: 'document',
+              targetId: id,
+              targetLabel: request.body.filename,
+              correlationId: id,
+            },
+            {},
+          );
+        }
+        if (
+          error instanceof AppError &&
+          ['DOCUMENT_LIMIT', 'STORAGE_QUOTA_EXCEEDED'].includes(error.code)
+        )
+          requestActivity(
+            request,
+            'document.upload.blocked_quota',
+            { targetType: 'document', targetLabel: request.body.filename },
+            {},
+          );
+        throw error;
+      }
     },
   );
   routes.post(
     '/:documentId/complete',
     { schema: { params: documentParams }, preHandler: member },
-    (request) => service.complete(workspaceOf(request).id, request.params.documentId),
+    async (request) => {
+      const workspace = workspaceOf(request).id,
+        id = request.params.documentId;
+      try {
+        return await service.complete(workspace, id, request.id, (doc) => {
+          const context = {
+            targetType: 'document' as const,
+            targetId: id,
+            targetLabel: doc.filename,
+            correlationId: id,
+          };
+          requestActivity(
+            request,
+            'document.upload.completed',
+            { ...context, dedupeKey: id + ':upload' },
+            { bytes: doc.sizeBytes },
+          );
+          requestActivity(
+            request,
+            'ingestion.queued',
+            { ...context, dedupeKey: id + ':queued', jobId: id },
+            {},
+          );
+        });
+      } catch (error) {
+        if (error instanceof AppError && error.statusCode === 400)
+          requestActivity(
+            request,
+            'document.upload.verification_failed',
+            { targetType: 'document', targetId: id, correlationId: id },
+            {},
+          );
+        throw error;
+      }
+    },
   );
   routes.get(
     '/',
@@ -55,18 +128,58 @@ export async function registerDocumentRoutes(
   routes.get(
     '/:documentId/download-url',
     { schema: { params: documentParams }, preHandler: member },
-    (request) => service.download(workspaceOf(request).id, request.params.documentId),
+    async (request) => {
+      const workspace = workspaceOf(request).id,
+        id = request.params.documentId;
+      const result = await service.download(workspace, id);
+      const doc = await getDocument(db, workspace, id).catch(() => undefined);
+      requestActivity(
+        request,
+        'document.download_link.created',
+        { targetType: 'document', targetId: id, targetLabel: doc?.filename, correlationId: id },
+        {},
+      );
+      return result;
+    },
   );
   routes.post(
     '/:documentId/retry',
     { schema: { params: documentParams }, preHandler: admin },
-    (request) => service.retry(workspaceOf(request).id, request.params.documentId),
+    async (request) => {
+      const id = request.params.documentId;
+      const result = await service.retry(workspaceOf(request).id, id);
+      const context = {
+        targetType: 'document' as const,
+        targetId: id,
+        targetLabel: result.filename,
+        correlationId: id,
+        jobId: id,
+      };
+      requestActivity(request, 'document.retry.requested', context, {});
+      requestActivity(
+        request,
+        'ingestion.queued',
+        { ...context, dedupeKey: id + ':queued:' + result.attempts },
+        {},
+      );
+      return result;
+    },
   );
   routes.delete(
     '/:documentId',
     { schema: { params: documentParams }, preHandler: admin },
     async (request, reply) => {
-      await service.remove(workspaceOf(request).id, request.params.documentId);
+      const id = request.params.documentId;
+      await service.remove(
+        workspaceOf(request).id,
+        id,
+        auditRequest(
+          request,
+          'document.deleted',
+          { targetType: 'document', targetId: id, correlationId: id },
+          {},
+        ),
+      );
       return reply.code(204).send();
     },
   );

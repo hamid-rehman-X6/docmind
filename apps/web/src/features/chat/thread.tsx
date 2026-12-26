@@ -1,4 +1,5 @@
 'use client';
+import { ApiError } from '@/lib/api';
 import { Choice } from '@/components/ui/choice';
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -122,7 +123,10 @@ export function Thread({
         }
         if (ev.event === 'token') part = { ...part, text: part.text + ev.data.text };
         if (ev.event === 'citations') part = { ...part, citations: ev.data };
-        if (ev.event === 'error') throw new Error(ev.data.message);
+        if (ev.event === 'error')
+          throw new Error(
+            ev.data.message + (ev.data.requestId ? ' Reference ' + ev.data.requestId + '.' : ''),
+          );
         if (ev.event === 'done') {
           completed = true;
           announce('Answer complete');
@@ -131,7 +135,11 @@ export function Thread({
       }
       if (!completed) throw new Error('The stream ended early. Try again.');
     } catch (e) {
-      if (!abort.signal.aborted) fail(e instanceof Error ? e.message : 'Unable to generate answer');
+      if (!abort.signal.aborted)
+        fail(
+          (e instanceof Error ? e.message : 'Unable to generate answer') +
+            (e instanceof ApiError && e.requestId ? ' Reference ' + e.requestId + '.' : ''),
+        );
       else announce('Generation stopped');
     } finally {
       controller.current = null;

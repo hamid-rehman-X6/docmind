@@ -8,6 +8,7 @@ import dynamic from 'next/dynamic';
 import { useTheme } from 'next-themes';
 import {
   LayoutDashboard,
+  Activity as ActivityIcon,
   Files,
   MessageSquare,
   Users,
@@ -29,6 +30,7 @@ const navigation = [
   ['chat', 'Chat', MessageSquare],
   ['members', 'Members', Users],
   ['usage', 'Usage', ChartColumn],
+  ['activity', 'Activity', ActivityIcon],
   ['admin/queue', 'Queue', Layers3],
   ['settings', 'Settings', Settings],
 ] as const;
@@ -130,6 +132,8 @@ export function Shell({ children }: { children: ReactNode }) {
     ...(ws
       ? [
           { label: 'Upload documents', run: () => uploading(true) },
+          { label: 'Go to Activity', run: () => r.push(home + '/activity') },
+          { label: 'Show errors', run: () => r.push(home + '/activity?minSeverity=error') },
           { label: 'New chat', run: () => r.push(home + '/chat') },
         ]
       : []),

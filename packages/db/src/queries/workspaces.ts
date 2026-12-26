@@ -8,9 +8,10 @@ import {
   type Workspace,
 } from '../schema/index.ts';
 import { workspaceInsertSchema } from '../validation.ts';
-import { getMembership } from './accounts.ts';
+import { getMembership, getPublicUser } from './accounts.ts';
 import { inserted, type Transaction } from './common.ts';
 
+export type WorkspaceAudit = (tx: Transaction, targetLabel: string) => Promise<void>;
 export type WorkspaceRole = Membership['role'];
 const levels: Record<WorkspaceRole, number> = { member: 0, admin: 1, owner: 2 };
 export function hasWorkspaceRole(role: WorkspaceRole, minimum: WorkspaceRole) {
@@ -120,10 +121,12 @@ export function deleteWorkspace(
   workspaceId: string,
   actorId: string,
   confirmName: string,
+  audit?: WorkspaceAudit,
 ) {
   return mutateWorkspace(db, workspaceId, actorId, async (tx, workspace, role) => {
     requireRole(role, 'owner');
     if (workspace.name !== confirmName) throw new WorkspaceMutationError('NAME_MISMATCH');
+    await audit?.(tx, workspace.name);
     await tx.delete(workspaces).where(eq(workspaces.id, workspaceId));
   });
 }
@@ -168,6 +171,7 @@ export function changeWorkspaceMemberRole(
   actorId: string,
   memberId: string,
   role: WorkspaceRole,
+  audit?: WorkspaceAudit,
 ) {
   return mutateWorkspace(db, workspaceId, actorId, async (tx, _, actorRole) => {
     requireRole(actorRole, 'owner');
@@ -179,7 +183,9 @@ export function changeWorkspaceMemberRole(
       .set({ role })
       .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, memberId)))
       .returning({ userId: memberships.userId, role: memberships.role });
-    return inserted(row);
+    const result = inserted(row);
+    if (audit) await audit(tx, (await getPublicUser(tx, memberId))?.name ?? 'a member');
+    return result;
   });
 }
 
@@ -188,6 +194,7 @@ export function removeWorkspaceMember(
   workspaceId: string,
   actorId: string,
   memberId: string,
+  audit?: WorkspaceAudit,
 ) {
   return mutateWorkspace(db, workspaceId, actorId, async (tx, _, actorRole) => {
     if (actorId !== memberId) requireRole(actorRole, 'admin');
@@ -195,6 +202,7 @@ export function removeWorkspaceMember(
     if (!member) throw new WorkspaceMutationError('MEMBER_NOT_FOUND');
     if (member.role === 'owner') requireRole(actorRole, 'owner');
     await assertAnotherOwner(tx, workspaceId, member);
+    if (audit) await audit(tx, (await getPublicUser(tx, memberId))?.name ?? 'a member');
     await tx
       .delete(memberships)
       .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, memberId)));

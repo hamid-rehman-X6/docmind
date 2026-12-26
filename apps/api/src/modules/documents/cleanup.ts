@@ -2,12 +2,14 @@ import {
   clearUploadDeletion,
   createDatabase,
   deleteDocument,
+  insertActivityEvent,
   listStalePendingUploads,
   listUploadDeletions,
   recordUploadDeletion,
   withLockedDocument,
   type Database,
 } from '@docmind/db';
+import { buildActivityEvent } from '@docmind/shared';
 import { readDatabaseUrl, readStorageConfig } from '../../config.ts';
 import { createStorage, uploadDeleteGraceMs, type Storage } from '../storage/s3.ts';
 
@@ -33,9 +35,22 @@ export async function cleanupStaleUploads(
         if (recheckAt > cutoff)
           await recordUploadDeletion(tx, workspaceId, id, document.s3Key, recheckAt);
         await deleteDocument(tx, workspaceId, id);
-        return true;
+        return document;
       });
-      removed += Number(deleted);
+      if (deleted) {
+        removed++;
+        const event = buildActivityEvent('document.upload.expired_cleaned', {
+          workspaceId,
+          actorType: 'system',
+          targetType: 'document',
+          targetId: id,
+          targetLabel: deleted.filename,
+          correlationId: id,
+          dedupeKey: id + ':expired',
+          details: {},
+        });
+        if (event) await insertActivityEvent(db, workspaceId, event).catch(() => undefined);
+      }
     } catch {
       failed++;
     }

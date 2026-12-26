@@ -1,3 +1,6 @@
+import { getUserByEmail, type Database } from '@docmind/db';
+import { classifyActivityError } from '@docmind/shared';
+import { requestActivity, requestContext } from './modules/activity/service.ts';
 import type { FastifyInstance } from 'fastify';
 
 export class AppError extends Error {
@@ -39,6 +42,8 @@ export class Conflict extends AppError {
   }
 }
 
+export class LastOwnerConflict extends Conflict {}
+
 function publicError(error: unknown) {
   if (error instanceof AppError) return error;
   if (typeof error === 'object' && error !== null && 'statusCode' in error) {
@@ -62,15 +67,79 @@ function publicError(error: unknown) {
   return new AppError(500, 'INTERNAL_ERROR', 'Something went wrong.');
 }
 
-export function registerErrorHandlers(app: FastifyInstance) {
+export function registerErrorHandlers(app: FastifyInstance, db: Database) {
   app.setNotFoundHandler(async () => {
     throw new NotFound();
   });
   app.setErrorHandler((error, request, reply) => {
     const result = publicError(error);
-    if (result.statusCode >= 500) request.log.error({ code: result.code }, 'Request failed');
-    return reply
-      .code(result.statusCode)
-      .send({ error: { code: result.code, message: result.message, ...result.details } });
+    if (result.statusCode >= 500) {
+      const code = classifyActivityError(result.code);
+      request.log.error(
+        {
+          code,
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+          status: result.statusCode,
+        },
+        'Request failed',
+      );
+      requestActivity(
+        request,
+        'system.request.server_error',
+        { actorType: 'api', errorCode: code },
+        { status: result.statusCode },
+      );
+      const dependency = (
+        {
+          DATABASE_UNAVAILABLE: 'database',
+          QUEUE_UNAVAILABLE: 'redis',
+          STORAGE_UNAVAILABLE: 's3',
+        } as const
+      )[code as 'DATABASE_UNAVAILABLE' | 'QUEUE_UNAVAILABLE' | 'STORAGE_UNAVAILABLE'];
+      if (dependency)
+        requestActivity(
+          request,
+          'system.dependency.failed',
+          {
+            actorType: 'api',
+            errorCode: code,
+            dedupeKey: 'failure:' + dependency + ':' + Math.floor(Date.now() / 60000),
+          },
+          { dependency },
+        );
+    }
+    if (result instanceof LastOwnerConflict)
+      requestActivity(request, 'member.last_owner_blocked', { targetType: 'workspace' }, {});
+    if (request.workspace && (result.statusCode === 403 || result.statusCode === 429)) {
+      request.activity.aggregate(
+        result.statusCode === 403 ? 'security.role.denied' : 'auth.rate_limited',
+        { ...requestContext(request), workspaceId: request.workspace.id },
+      );
+    }
+    if (result.statusCode === 429 && request.routeOptions.url === '/auth/login') {
+      const body = request.body;
+      if (
+        body &&
+        typeof body === 'object' &&
+        'email' in body &&
+        typeof body.email === 'string' &&
+        body.email.length <= 254
+      ) {
+        void getUserByEmail(db, body.email.toLowerCase())
+          .then((user) => {
+            if (user)
+              request.activity.account('auth.rate_limited', user.id, requestContext(request));
+          })
+          .catch(() => request.log.warn({ code: 'ACTIVITY_AUTH_LOOKUP_FAILED' }));
+      }
+    }
+    return reply.code(result.statusCode).send({
+      error: {
+        code: result.code,
+        message: result.message,
+        requestId: request.id,
+        ...result.details,
+      },
+    });
   });
 }

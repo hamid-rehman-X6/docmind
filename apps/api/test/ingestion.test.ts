@@ -126,6 +126,27 @@ describe.skipIf(!databaseUrl)('ingestion across API, MinIO, PostgreSQL and BullM
   }
 
   type Tenant = Awaited<ReturnType<typeof tenant>>;
+  async function activityFor(account: Tenant, documentId: string) {
+    const response = await app.inject({
+      method: 'GET',
+      url:
+        '/workspaces/' +
+        account.workspaceId +
+        '/activity?targetType=document&targetId=' +
+        documentId,
+      headers: { authorization: account.authorization },
+    });
+    expect(response.statusCode).toBe(200);
+    return response.json<{
+      items: {
+        action: string;
+        correlationId: string;
+        errorCode: string | null;
+        hint: string | null;
+        summary: string;
+      }[];
+    }>().items;
+  }
 
   async function submit(account: Tenant, buffer = file, mimeType = 'text/markdown') {
     const reserve = await app.inject({
@@ -231,6 +252,22 @@ describe.skipIf(!databaseUrl)('ingestion across API, MinIO, PostgreSQL and BullM
         'skipped',
       ]);
       expect(logLines.join('')).not.toContain('The roadmap contains');
+      await vi.waitFor(async () => {
+        const events = await activityFor(a, row.id);
+        expect(events.map((event) => event.action).reverse()).toEqual([
+          'document.upload.requested',
+          'document.upload.completed',
+          'ingestion.queued',
+          'ingestion.started',
+          'ingestion.stage.parsing.completed',
+          'ingestion.stage.chunking.completed',
+          'ingestion.stage.embedding.completed',
+          'ingestion.indexed',
+        ]);
+        expect(events.every((event) => event.correlationId === row.id)).toBe(true);
+        expect(JSON.stringify(events)).not.toContain('The roadmap contains');
+      });
+      expect(await activityFor(b, row.id)).toEqual([]);
     });
   }, 25_000);
 
@@ -281,6 +318,13 @@ describe.skipIf(!databaseUrl)('ingestion across API, MinIO, PostgreSQL and BullM
         });
       }
       expect((await waitForJob(invalid, 'failed')).attemptsMade).toBe(1);
+      await vi.waitFor(async () => {
+        expect(
+          (await activityFor(a, blank.id)).find(
+            (event) => event.action === 'ingestion.failed.permanent',
+          ),
+        ).toMatchObject({ errorCode: 'NO_EXTRACTABLE_TEXT', hint: expect.stringContaining('OCR') });
+      });
     });
   }, 30_000);
 

@@ -62,7 +62,7 @@ export function Providers({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <ThemeProvider attribute="class" defaultTheme="system">
+    <ThemeProvider attribute="class" defaultTheme="system" disableTransitionOnChange>
       <QueryClientProvider client={client}>
         {offline && (
           <div role="status" className="notice">

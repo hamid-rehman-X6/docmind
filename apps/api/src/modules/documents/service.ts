@@ -1,3 +1,4 @@
+import type { WorkspaceAudit } from '@docmind/db';
 import { randomUUID } from 'node:crypto';
 import {
   deleteDocument,
@@ -103,6 +104,7 @@ export function createDocumentService(
     workspaceId: string,
     userId: string,
     input: z.output<typeof uploadRequest>,
+    record?: (id: string, filename: string) => void,
   ) {
     if (input.sizeBytes > config.UPLOAD_MAX_BYTES)
       throw new AppError(413, 'FILE_TOO_LARGE', 'The file exceeds the upload size limit.');
@@ -148,16 +150,17 @@ export function createDocumentService(
           'The file exceeds the remaining workspace storage quota.',
         );
       case 'reserved':
+        record?.(documentId, filename);
         return { documentId, ...signed };
     }
   }
 
-  async function dispatch(workspaceId: string, documentId: string) {
+  async function dispatch(workspaceId: string, documentId: string, requestId?: string) {
     await withLockedDocument(db, workspaceId, documentId, async (tx, row) => {
       const document = requireDocument(row);
       if (document.status !== 'queued' || document.ingestionEnqueuedAt) return;
       try {
-        await queue.enqueueIngestion({ workspaceId, documentId }, document.attempts > 0);
+        await queue.enqueueIngestion({ workspaceId, documentId, requestId }, document.attempts > 0);
       } catch {
         throw new AppError(
           503,
@@ -169,7 +172,13 @@ export function createDocumentService(
     });
   }
 
-  async function complete(workspaceId: string, documentId: string) {
+  async function complete(
+    workspaceId: string,
+    documentId: string,
+    requestId?: string,
+    record?: (document: Document) => void,
+  ) {
+    let completed: Document | undefined;
     const needsDispatch = await withLockedDocument(db, workspaceId, documentId, async (tx, row) => {
       const document = requireDocument(row);
       if (document.status !== 'pending_upload') {
@@ -185,10 +194,12 @@ export function createDocumentService(
       if (document.uploadExpiresAt.getTime() <= Date.now())
         throw new BadRequest('The upload URL has expired.');
       await queueDocument(tx, workspaceId, documentId, document.attempts);
+      completed = document;
       return true;
     });
     // Commit the status before publishing so a consumer can immediately load the queued row.
-    if (needsDispatch) await dispatch(workspaceId, documentId);
+    if (completed) record?.(completed);
+    if (needsDispatch) await dispatch(workspaceId, documentId, requestId);
     return details(workspaceId, documentId);
   }
 
@@ -257,9 +268,10 @@ export function createDocumentService(
     };
   }
 
-  function remove(workspaceId: string, documentId: string) {
+  function remove(workspaceId: string, documentId: string, audit?: WorkspaceAudit) {
     return withLockedDocument(db, workspaceId, documentId, async (tx, row) => {
       const document = requireDocument(row);
+      await audit?.(tx, document.filename);
       // Retain the row if S3 fails so the caller can retry. Deleting a missing object is safe.
       await storageOperation(storage.deleteObject(document.s3Key));
       if (document.uploadExpiresAt) {

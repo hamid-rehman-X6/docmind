@@ -41,6 +41,7 @@ export const documentUploadRequest = z.strictObject({
 });
 export const apiFailure = z.object({
   error: z.object({
+    requestId: z.string().optional(),
     code: z.string(),
     message: z.string(),
     documentId: id.optional(),

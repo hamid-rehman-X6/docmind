@@ -1,4 +1,5 @@
 'use client';
+import { activityPage } from '@docmind/shared/activity-contract';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usage, conversationPage } from '@docmind/shared/ui';
@@ -10,6 +11,7 @@ export function Dashboard({ id }: { id: string }) {
     d = useDocs(id),
     u = useRead(base(id) + '/usage?days=30', usage),
     c = useRead(base(id) + '/conversations', conversationPage),
+    recent = useRead(base(id) + '/activity?minSeverity=warning&limit=5', activityPage),
     home = '/w/' + id;
   return (
     <>
@@ -50,6 +52,27 @@ export function Dashboard({ id }: { id: string }) {
           </div>
         ))}
       </div>
+      <section className="card">
+        <header>
+          <h2>Recent problems</h2>
+          <Link href={home + '/activity?minSeverity=warning'}>View activity</Link>
+        </header>
+        {recent.error ? (
+          <Failure error={recent.error} retry={recent.refetch} />
+        ) : !recent.data ? (
+          <Loading />
+        ) : recent.data.items.length ? (
+          <ul className="activity-related">
+            {recent.data.items.map((event) => (
+              <li key={event.id}>
+                <Link href={home + '/activity?event=' + event.id}>{event.summary}</Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No recent problems.</p>
+        )}
+      </section>
       <div className="card">
         <header>
           <h2>Recent documents</h2>

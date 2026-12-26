@@ -129,6 +129,11 @@ export function createStorage(config: StorageConfig) {
 
   return {
     ensureBucket,
+    async checkBucket() {
+      await client.send(new HeadBucketCommand({ Bucket }), {
+        abortSignal: AbortSignal.timeout(1800),
+      });
+    },
     createUploadUrl,
     headObject,
     createDownloadUrl,

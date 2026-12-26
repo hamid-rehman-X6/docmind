@@ -16,7 +16,8 @@ import {
   type EmbeddingProvider,
 } from '@docmind/rag';
 import { ingestionJobSchema, QUEUE_NAMES } from '@docmind/shared';
-import { UnrecoverableError, Worker } from 'bullmq';
+import { createWorkerActivity } from './activity.ts';
+import { Job, UnrecoverableError, Worker } from 'bullmq';
 import pino, { type DestinationStream } from 'pino';
 import type { WorkerConfig } from './config.ts';
 import { createDownloadStorage } from './storage.ts';
@@ -55,6 +56,7 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
       : new FakeEmbeddingProvider());
   const { db, close } = createDatabase(config.DATABASE_URL);
   const storage = createDownloadStorage(config);
+  const activity = createWorkerActivity(db, logger);
   const shutdown = new AbortController();
   const worker = new Worker<unknown, void>(
     QUEUE_NAMES.ingestion,
@@ -62,7 +64,13 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
       const payload = ingestionJobSchema.safeParse(job.data);
       if (!payload.success || job.id !== payload.data.documentId)
         throw new UnrecoverableError('Invalid ingestion job payload.');
-      const log = logger.child({ jobId: job.id, ...payload.data });
+      const log = logger.child({
+        jobId: job.id,
+        documentId: payload.data.documentId,
+        workspaceId: payload.data.workspaceId,
+        request_id: payload.data.requestId ?? job.id,
+        correlation_id: job.id,
+      });
       const signal = jobSignal ? AbortSignal.any([jobSignal, shutdown.signal]) : shutdown.signal;
       try {
         await processDocument(payload.data, {
@@ -100,6 +108,8 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
                 ? config.OPENAI_EMBEDDING_PRICE_PER_MILLION
                 : 0,
           },
+          activity: (event) =>
+            activity.stage(payload.data, event, job.attemptsMade, job.opts.attempts ?? 1),
           isFinalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
           progress: async (done, total) => {
             await job.updateProgress({ done, total });
@@ -119,7 +129,22 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
       autorun: false,
     },
   );
-  worker.on('ready', () => logger.info({ stage: 'ready' }, 'DocMind worker is ready'));
+  const publishHeartbeat = () => {
+    void worker.client
+      .then((client) =>
+        Promise.all([
+          client.set(config.QUEUE_PREFIX + ':docmind:worker-heartbeat', Date.now(), { EX: 30 }),
+          client.set(config.QUEUE_PREFIX + ':docmind:worker-last-seen', Date.now(), { EX: 86400 }),
+        ]),
+      )
+      .catch(() => logger.warn({ code: 'WORKER_HEARTBEAT_FAILED' }));
+  };
+  const heartbeat = setInterval(publishHeartbeat, 10000);
+  heartbeat.unref();
+  worker.on('ready', () => {
+    publishHeartbeat();
+    logger.info({ stage: 'ready' }, 'DocMind worker is ready');
+  });
   worker.on('failed', (job, error) => {
     const payload = ingestionJobSchema.safeParse(job?.data);
     logger.warn({
@@ -130,12 +155,22 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
       permanent: error instanceof UnrecoverableError,
     });
   });
-  worker.on('stalled', (jobId) => logger.warn({ jobId, stage: 'stalled' }));
+  worker.on('stalled', (jobId) => {
+    logger.warn({ jobId, correlation_id: jobId, stage: 'stalled' });
+    void Job.fromId<unknown>(worker, jobId)
+      .then((job) => {
+        const payload = ingestionJobSchema.safeParse(job?.data);
+        if (payload.success && payload.data.documentId === jobId)
+          activity.stalled(payload.data, job?.attemptsMade ?? 0);
+      })
+      .catch(() => logger.warn({ jobId, code: 'ACTIVITY_STALLED_LOOKUP_FAILED' }));
+  });
   worker.on('error', () => logger.error({ stage: 'worker_error' }));
   void worker.run().catch(() => logger.error({ stage: 'worker_stopped' }));
 
   let stopping: Promise<boolean> | undefined;
   async function stop() {
+    clearInterval(heartbeat);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const graceful = await Promise.race([
@@ -154,6 +189,7 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
     } finally {
       clearTimeout(timer);
       storage.close();
+      await activity.shutdown();
       await close(5);
     }
   }

@@ -48,7 +48,23 @@ export function Library({ id }: { id: string }) {
       {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ row }) => <Badge status={row.original.status} />,
+        cell: ({ row }) =>
+          row.original.status === 'failed' ? (
+            <a
+              href={
+                '/w/' +
+                id +
+                '/activity?targetType=document&targetId=' +
+                row.original.id +
+                '&outcome=failure&latest=1'
+              }
+              aria-label="View document failure"
+            >
+              <Badge status="failed" />
+            </a>
+          ) : (
+            <Badge status={row.original.status} />
+          ),
       },
       {
         accessorKey: 'pageCount',

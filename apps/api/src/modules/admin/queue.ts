@@ -12,6 +12,8 @@ import type { IngestionQueue } from '../documents/queue.ts';
 import { createDocumentService } from '../documents/service.ts';
 import type { Storage } from '../storage/s3.ts';
 
+import { requestActivity } from '../activity/service.ts';
+
 const params = z.object({ workspaceId: id });
 
 export function registerQueueAdmin(
@@ -96,6 +98,7 @@ export function registerQueueAdmin(
       { operation: 'queue_bulk_retry', workspaceId, userId: userIdOf(request), ...result },
       'Ingestion retry audited',
     );
+    requestActivity(request, 'document.bulk_retry', { targetType: 'workspace' }, result);
     return result;
   });
 }

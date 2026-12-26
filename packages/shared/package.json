@@ -10,12 +10,13 @@
       "import": "./dist/index.js"
     },
     "./ui": "./src/ui.ts",
-    "./ui-requests": "./src/ui-requests.ts"
+    "./ui-requests": "./src/ui-requests.ts",
+    "./activity-contract": "./src/activity/contract.ts"
   },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --dir src"
   },
   "dependencies": {
     "zod": "^4.3.0"

@@ -7,6 +7,7 @@ import {
   renameConversation,
   type Database,
 } from '@docmind/db';
+import { quotaMilestones } from '@docmind/shared';
 import { citation, id, prompt } from '@docmind/shared/ui';
 import {
   conversationQuery,
@@ -23,6 +24,8 @@ import { type ChatConfig, setupChat } from './config.ts';
 import { streamChat } from './stream.ts';
 import { summarize, usageCsv } from './usage.ts';
 import { publicTrace, readRetrievalDetails } from './debug.ts';
+
+import { requestActivity } from '../activity/service.ts';
 
 const wsParam = z.object({ workspaceId: id });
 const chatParam = wsParam.extend({ conversationId: id });
@@ -80,6 +83,12 @@ export function registerChatRoutes(
         userId: userIdOf(req),
         title: req.body?.title ?? 'New conversation',
       });
+      requestActivity(
+        req,
+        'chat.conversation.created',
+        { targetType: 'conversation', targetId: id, correlationId: id },
+        {},
+      );
       return reply.code(201).send({ id, title });
     },
   );
@@ -137,6 +146,12 @@ export function registerChatRoutes(
         req.body.title,
       );
       if (!row) throw new NotFound('Conversation not found.');
+      requestActivity(
+        req,
+        'chat.conversation.renamed',
+        { targetType: 'conversation', targetId: row.id, correlationId: row.id },
+        {},
+      );
       return { id: row.id, title: row.title };
     },
   );
@@ -154,6 +169,16 @@ export function registerChatRoutes(
       if (outcome === 'missing') throw new NotFound('Conversation not found.');
       if (outcome === 'busy')
         throw new Conflict('Wait for the answer to finish before deleting this conversation.');
+      requestActivity(
+        req,
+        'chat.conversation.deleted',
+        {
+          targetType: 'conversation',
+          targetId: req.params.conversationId,
+          correlationId: req.params.conversationId,
+        },
+        {},
+      );
       return reply.code(204).send();
     },
   );
@@ -198,7 +223,14 @@ export function registerChatRoutes(
     },
     async (req, reply) => {
       reply.header('cache-control', 'no-store');
-      return readRetrievalDetails(db, workspaceOf(req).id, userIdOf(req), req.params.messageId);
+      const trace = await readRetrievalDetails(
+        db,
+        workspaceOf(req).id,
+        userIdOf(req),
+        req.params.messageId,
+      );
+      requestActivity(req, 'security.debug.viewed', { targetType: 'conversation' }, {});
+      return trace;
     },
   );
   api.get(
@@ -208,6 +240,12 @@ export function registerChatRoutes(
       preHandler: auth.requireWorkspaceRole('admin'),
     },
     async (req, reply) => {
+      requestActivity(
+        req,
+        'security.export.created',
+        { targetType: 'export', targetLabel: 'workspace usage' },
+        { format: 'csv' },
+      );
       const stream = await usageCsv(db, workspaceOf(req).id, req.query);
       return reply
         .header('cache-control', 'no-store')
@@ -216,7 +254,21 @@ export function registerChatRoutes(
         .send(stream);
     },
   );
-  api.get('/usage', { schema: { params: wsParam, querystring: usageRange } }, (req) =>
-    summarize(db, workspaceOf(req).id, req.query, workspaceOf(req).role !== 'member'),
-  );
+  api.get('/usage', { schema: { params: wsParam, querystring: usageRange } }, async (req) => {
+    const result = await summarize(
+      db,
+      workspaceOf(req).id,
+      req.query,
+      workspaceOf(req).role !== 'member',
+    );
+    const { used, quota } = result.quota;
+    for (const entry of quotaMilestones(used, quota))
+      requestActivity(
+        req,
+        entry.action,
+        { actorType: 'system', targetType: 'workspace', dedupeKey: entry.dedupeKey },
+        entry.details,
+      );
+    return result;
+  });
 }

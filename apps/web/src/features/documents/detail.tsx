@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { chunkPage, documentSchema, statuses } from '@docmind/shared/ui';
 import { active, base, useRead } from '@/lib/data';
 import { Loading, Failure, Badge } from '@/components/ui/base';
+import { DocumentActivity } from '@/features/activity/feed';
 import { Actions } from './actions';
 function Chunks({ path }: { path: string }) {
   const [pages, setPages] = useState(['']);
@@ -72,6 +73,7 @@ export function Detail({ id, documentId }: { id: string; documentId: string }) {
         <Tabs.List aria-label="Document information">
           <Tabs.Trigger value="metadata">Metadata</Tabs.Trigger>
           <Tabs.Trigger value="chunks">Chunks</Tabs.Trigger>
+          <Tabs.Trigger value="activity">Activity</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="metadata" className="card">
           <dl>
@@ -89,6 +91,9 @@ export function Detail({ id, documentId }: { id: string; documentId: string }) {
               </div>
             ))}
           </dl>
+        </Tabs.Content>
+        <Tabs.Content className="card" value="activity">
+          <DocumentActivity id={id} documentId={documentId} />
         </Tabs.Content>
         <Tabs.Content className="card" value="chunks">
           <h2>Chunk preview</h2>

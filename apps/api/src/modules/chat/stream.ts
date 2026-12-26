@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import {
+  getIngestionQuota,
   listRecentMessages,
   recordUsage,
   searchChunksByKeyword,
@@ -10,12 +11,15 @@ import {
   type StartChat,
 } from '@docmind/db';
 import { answerQuestion, generationError } from '@docmind/rag';
+import { classifyActivityError, quotaMilestones } from '@docmind/shared';
 import type { StreamEvent } from '@docmind/shared/ui';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AppError, Conflict, NotFound } from '../../errors.ts';
 import { userIdOf, workspaceOf } from '../../security/middleware.ts';
 import type { ChatConfig } from './config.ts';
 import type { setupChat } from './config.ts';
+
+import { requestActivity } from '../activity/service.ts';
 
 export async function streamChat(
   db: Database,
@@ -28,6 +32,11 @@ export async function streamChat(
 ) {
   const workspaceId = workspaceOf(request).id;
   const userId = userIdOf(request);
+  const activity = {
+    targetType: 'conversation' as const,
+    targetId: conversationId,
+    correlationId: request.id,
+  };
   const run = await startChat(db, workspaceId, {
     userId,
     conversationId,
@@ -41,6 +50,13 @@ export async function streamChat(
       throw new Conflict('An answer is already streaming for this conversation.');
     if (run.error === 'capacity')
       throw new AppError(429, 'CHAT_BUSY', 'This workspace is already generating answers.');
+    requestActivity(request, 'usage.quota.blocked', activity, {});
+    requestActivity(
+      request,
+      'chat.message.failed',
+      { ...activity, errorCode: 'QUOTA_EXCEEDED' },
+      { tokens: 0 },
+    );
     throw new AppError(
       402,
       'QUOTA_EXCEEDED',
@@ -48,6 +64,7 @@ export async function streamChat(
       { resetsAt: run.resetsAt },
     );
   }
+  if ('regenerate' in input) requestActivity(request, 'chat.regenerate.requested', activity, {});
   const raw = reply.raw;
   const controller = new AbortController();
   const disconnect = () => controller.abort();
@@ -63,7 +80,15 @@ export async function streamChat(
   const send = async (entry: StreamEvent) => {
     if (raw.destroyed || raw.writableEnded) return;
     if (
-      !raw.write('event: ' + entry.event + '\ndata: ' + JSON.stringify(entry.data) + '\n\n') &&
+      !raw.write(
+        'event: ' +
+          entry.event +
+          '\ndata: ' +
+          JSON.stringify(
+            entry.event === 'error' ? { ...entry.data, requestId: request.id } : entry.data,
+          ) +
+          '\n\n',
+      ) &&
       !signal.aborted
     )
       await once(raw, 'drain', { signal }).catch(() => undefined);
@@ -90,6 +115,7 @@ export async function streamChat(
     config.CHAT_PROVIDER === 'fake'
       ? question.replace(/\[simulate (slow|error)\]/g, '').trim() || question
       : question;
+  let reason: string | undefined;
   const pipeline = answerQuestion(
     { messageId: run.assistant.id, question, searchQuestion, signal },
     {
@@ -108,7 +134,10 @@ export async function streamChat(
         searchChunksByKeyword(db, workspaceId, query, limit, run.documentIds),
       record: (usage) => recordUsage(db, workspaceId, { ...usage, conversationId, userId }),
       now: () => Date.now(),
-      log: (code) => request.log.warn({ code }, 'Chat pipeline event'),
+      log: (code) => {
+        if (code.startsWith('generation_')) reason = code;
+        request.log.warn({ code }, 'Chat pipeline event');
+      },
     },
   );
   let partial = '';
@@ -135,6 +164,55 @@ export async function streamChat(
           update,
         );
         if (!saved) throw new Error('Chat snapshot was superseded.');
+        const tokens = result.tokensIn + result.tokensOut;
+        const ctx = { ...activity, durationMs: result.latencyMs };
+        if (update.status === 'stopped')
+          requestActivity(request, 'chat.message.stopped', ctx, { tokens });
+        else if (update.status === 'error') {
+          const errorCode =
+            signal.reason?.name === 'TimeoutError'
+              ? 'LLM_TIMEOUT'
+              : classifyActivityError(reason ?? 'LLM_UNAVAILABLE');
+          requestActivity(request, 'chat.message.failed', { ...ctx, errorCode }, { tokens });
+          if (errorCode !== 'LLM_TIMEOUT')
+            requestActivity(
+              request,
+              'system.dependency.failed',
+              {
+                ...ctx,
+                actorType: 'api',
+                errorCode,
+                dedupeKey: 'failure:llm:' + Math.floor(Date.now() / 60000),
+              },
+              { dependency: 'llm' },
+            );
+        } else if (!result.model)
+          requestActivity(request, 'chat.message.not_found', ctx, { tokens });
+        else
+          requestActivity(request, 'chat.message.answered', ctx, {
+            elapsedMs: result.latencyMs,
+            tokens,
+            sources: result.citations.length,
+            model: result.model,
+          });
+        const rerankMs = result.retrievalDebug.timings.rerank ?? 0;
+        if (result.retrievalDebug.rerank_failed)
+          requestActivity(request, 'retrieval.rerank.fallback', ctx, { elapsedMs: rerankMs });
+        if (rerankMs > 1500)
+          requestActivity(request, 'retrieval.rerank.slow', ctx, { elapsedMs: rerankMs });
+        if (tokens > 0)
+          void getIngestionQuota(db, workspaceId, new Date())
+            .then((quota) => {
+              if (!quota) return;
+              for (const entry of quotaMilestones(quota.used, quota.quota))
+                requestActivity(
+                  request,
+                  entry.action,
+                  { ...activity, actorType: 'system', dedupeKey: entry.dedupeKey },
+                  entry.details,
+                );
+            })
+            .catch(() => request.log.warn({ code: 'ACTIVITY_QUOTA_LOOKUP_FAILED' }));
         for (const event of terminal) await send(event);
         break;
       }
@@ -144,6 +222,12 @@ export async function streamChat(
       } else terminal.push(next.value);
     }
   } catch {
+    requestActivity(
+      request,
+      'chat.message.failed',
+      { ...activity, errorCode: 'INTERNAL_ERROR' },
+      { tokens: 0 },
+    );
     request.log.error({ code: 'CHAT_STREAM_FAILURE' }, 'Chat stream failed');
     controller.abort();
     await pipeline

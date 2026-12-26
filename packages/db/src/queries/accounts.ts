@@ -67,7 +67,7 @@ export async function getUserByEmail(db: Database, email: string) {
   return user;
 }
 
-export async function getPublicUser(db: Database, userId: string) {
+export async function getPublicUser(db: Pick<Database, 'select'>, userId: string) {
   const [user] = await db
     .select({ id: users.id, email: users.email, name: users.name })
     .from(users)

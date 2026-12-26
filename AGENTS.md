@@ -62,3 +62,7 @@ Keep route entry points in apps/web/app, feature screens in src/features, access
 - Tune on DEV and publish metrics only from real TEST-only runs. Review a sample of the labels and judge calibration before publishing results.
 - Derive queue counts and job IDs from scoped document rows. Match the workspace and document in BullMQ payloads before using their details. Never use global queue counts in a workspace view.
 - Keep the retrieval inspector private to the conversation creator with admin or owner role. Redact diagnostic output and retrieve excerpts from scoped chunk queries.
+
+## Activity conventions
+
+Every new workspace feature defines activity actions in the shared catalog and emits through the typed writer. Store plain-English snapshots with approved facts. Keep message, answer, document and chunk content, prompts, credentials, URLs and raw exceptions out of both activity records and request tags. Use the transactional writer for audited mutations and preserve tenant and role checks for every read.

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { Timeline as ActivityTimeline } from '@/features/activity/timeline';
 import { Badge } from '@/components/ui/base';
 import { Timeline } from '@/features/documents/detail';
 import { Answer } from '@/features/chat/answer';
@@ -50,4 +51,41 @@ it('rejects a short registration password', () => {
       password: 'short',
     }).success,
   ).toBe(false);
+});
+
+it('opens a failure event from the keyboard and exposes the reason in text', () => {
+  const open = vi.fn();
+  const id = '2f2ee456-a026-4b11-87e1-dfc720b39a94';
+  render(
+    <ActivityTimeline
+      home="/w/a"
+      utc
+      open={open}
+      items={[
+        {
+          id,
+          occurredAt: '2026-12-24T12:00:00Z',
+          action: 'ingestion.failed.permanent',
+          category: 'ingestion',
+          severity: 'error',
+          outcome: 'failure',
+          actorType: 'worker',
+          actorUserId: null,
+          actorLabel: 'Worker',
+          targetType: 'document',
+          targetId: id,
+          targetLabel: 'Scan.pdf',
+          summary: 'Processing of Scan.pdf failed.',
+          explanation: 'The file has no readable text.',
+          hint: 'Run OCR first.',
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByText('The file has no readable text.')).toBeDefined();
+  fireEvent.keyDown(screen.getByRole('region', { name: 'Workspace events' }), { key: 'j' });
+  const button = screen.getByRole('button', { name: /View event details/ });
+  expect(document.activeElement).toBe(button);
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledWith(id);
 });

@@ -8,8 +8,12 @@ import type { ZodProvider } from '../../validation.ts';
 import { loginSchema, registerSchema } from './schemas.ts';
 import { createAuthService } from './service.ts';
 
+import { requestContext } from '../activity/service.ts';
+
 const refreshCookie = 'docmind_refresh';
-const credentialLimit = { rateLimit: { max: 5, timeWindow: '1 minute' } };
+const credentialLimit = {
+  rateLimit: { max: 5, timeWindow: '1 minute', hook: 'preHandler' as const },
+};
 
 function metadata(request: FastifyRequest) {
   return { userAgent: request.headers['user-agent']?.slice(0, 1024) ?? null, ip: request.ip };
@@ -50,7 +54,23 @@ export async function registerAuthRoutes(
     '/register',
     { schema: { body: registerSchema }, config: credentialLimit },
     async (request, reply) => {
-      return reply.code(201).send(await auth.register(request.body));
+      const result = await auth.register(request.body);
+      const ctx = {
+        ...requestContext(request),
+        actorType: 'user' as const,
+        workspaceId: result.workspace.id,
+        actorUserId: result.user.id,
+        actorLabel: result.user.name,
+      };
+      request.activity.emit('auth.registered', { ...ctx, targetType: 'account', details: {} });
+      request.activity.emit('workspace.created', {
+        ...ctx,
+        targetType: 'workspace',
+        targetId: result.workspace.id,
+        targetLabel: result.workspace.name,
+        details: {},
+      });
+      return reply.code(201).send(result);
     },
   );
 
@@ -58,7 +78,15 @@ export async function registerAuthRoutes(
     '/login',
     { schema: { body: loginSchema }, config: credentialLimit, preHandler: requireTrustedOrigin },
     async (request, reply) => {
-      return sendTokens(reply, await auth.login(request.body, metadata(request)));
+      return sendTokens(
+        reply,
+        await auth.login(request.body, metadata(request), (id, success) =>
+          request.activity.account(success ? 'auth.login.success' : 'auth.login.failed', id, {
+            ...requestContext(request),
+            actorType: 'user',
+          }),
+        ),
+      );
     },
   );
 
@@ -66,7 +94,12 @@ export async function registerAuthRoutes(
     try {
       return sendTokens(
         reply,
-        await auth.refresh(request.cookies[refreshCookie], metadata(request)),
+        await auth.refresh(request.cookies[refreshCookie], metadata(request), (id) =>
+          request.activity.account('auth.token.reuse_detected', id, {
+            ...requestContext(request),
+            actorType: 'user',
+          }),
+        ),
       );
     } catch (error) {
       if (error instanceof Unauthorized) reply.clearCookie(refreshCookie, cookie);
@@ -75,7 +108,12 @@ export async function registerAuthRoutes(
   });
 
   routes.post('/logout', { preHandler: requireTrustedOrigin }, async (request, reply) => {
-    await auth.logout(request.cookies[refreshCookie]);
+    const userId = await auth.logout(request.cookies[refreshCookie]);
+    if (userId)
+      request.activity.account('auth.logout', userId, {
+        ...requestContext(request),
+        actorType: 'user',
+      });
     return reply.clearCookie(refreshCookie, cookie).code(204).send();
   });
 

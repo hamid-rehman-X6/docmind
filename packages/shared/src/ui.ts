@@ -95,7 +95,7 @@ export const streamEvent = z.discriminatedUnion('event', [
   }),
   z.object({
     event: z.literal('error'),
-    data: z.object({ code: z.string(), message: z.string() }),
+    data: z.object({ code: z.string(), message: z.string(), requestId: z.string().optional() }),
   }),
 ]);
 export const usage = z.object({

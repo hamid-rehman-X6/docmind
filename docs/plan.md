@@ -13,4 +13,5 @@
 - [x] Evaluation harness and fake-provider CI smoke
 - [x] Workspace queue administration and retrieval inspector
 - [x] Usage reporting, quota warnings, and admin CSV export
+- [x] Workspace activity log, admin system status, and audit exports
 - [ ] Deployment

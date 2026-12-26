@@ -50,6 +50,13 @@
       "when": 1798053236557,
       "tag": "0006_queue-timings",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798146477296,
+      "tag": "0007_activity",
+      "breakpoints": true
     }
   ]
 }

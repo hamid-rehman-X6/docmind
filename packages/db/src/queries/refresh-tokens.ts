@@ -48,15 +48,19 @@ export async function createRefreshToken(db: Database, userId: string, input: Re
   });
 }
 
-type RotationResult = { status: 'rotated'; userId: string } | { status: 'invalid' | 'reused' };
+type RotationResult =
+  | { status: 'rotated'; userId: string }
+  | { status: 'invalid' }
+  | { status: 'reused'; userId: string };
 
 export function rotateRefreshToken(
   db: Database,
   tokenHash: string,
   replacement: RefreshTokenInput,
-): Promise<RotationResult> {
+  onReuse?: (userId: string) => void,
+): Promise<Exclude<RotationResult, { status: 'reused' }> | { status: 'reused' }> {
   const values = tokenInput.parse(replacement);
-  return db.transaction(async (tx) => {
+  const rotation = db.transaction(async (tx): Promise<RotationResult> => {
     const token = await getLockedToken(tx, tokenHash);
     if (!token) return { status: 'invalid' };
 
@@ -72,7 +76,7 @@ export function rotateRefreshToken(
             gt(refreshTokens.expiresAt, now),
           ),
         );
-      return { status: 'reused' };
+      return { status: 'reused', userId: token.userId };
     }
     if (token.expiresAt <= now) return { status: 'invalid' };
 
@@ -86,6 +90,13 @@ export function rotateRefreshToken(
       .where(eq(refreshTokens.id, token.id));
     return { status: 'rotated', userId: token.userId };
   });
+  return rotation.then((result) => {
+    if (result.status === 'reused') {
+      onReuse?.(result.userId);
+      return { status: 'reused' } as const;
+    }
+    return result;
+  });
 }
 
 export function revokeRefreshToken(db: Database, tokenHash: string) {
@@ -97,5 +108,6 @@ export function revokeRefreshToken(db: Database, tokenHash: string) {
         .set({ revokedAt: new Date() })
         .where(eq(refreshTokens.id, token.id));
     }
+    return token?.userId;
   });
 }
