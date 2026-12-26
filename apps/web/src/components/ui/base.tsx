@@ -90,7 +90,9 @@ export function Failure({ error, retry }: { error: Error; retry: () => void }) {
   return (
     <div role="alert" className="notice">
       <p>
-        {error instanceof ApiError && [403, 404].includes(error.status)
+        {error instanceof ApiError &&
+        error.code !== 'AUTH_ORIGIN_MISMATCH' &&
+        [403, 404].includes(error.status)
           ? 'Not found or no access. Check your workspace or ask an owner.'
           : error.message}
       </p>

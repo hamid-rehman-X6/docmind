@@ -67,3 +67,28 @@ test('fake embeddings are normalized and deterministic', async () => {
   expect(result.vectors[0]).toHaveLength(1536);
   expect(result.vectors[0]?.reduce((sum, value) => sum + value ** 2, 0)).toBeCloseTo(1, 10);
 });
+
+test.each(['query', 'passage'] as const)(
+  'sends NVIDIA %s embeddings through OpenRouter',
+  async (inputType) => {
+    const send = vi.fn<typeof fetch>().mockResolvedValueOnce(vectors());
+    const model = 'nvidia/nemotron-3.5-embed-8b:free';
+    const provider = new OpenAIEmbeddingProvider(credential, 64, send, undefined, {
+      model,
+      inputType,
+    });
+    const result = await provider.embed(['Sample document']);
+    expect(provider.model).toBe(model);
+    expect(result.vectors[0]).toHaveLength(1536);
+    const [url, options] = send.mock.calls[0]!;
+    expect(url).toBe('https://openrouter.ai/api/v1/embeddings');
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer ' + credential);
+    expect(JSON.parse(String(options?.body))).toEqual({
+      model,
+      input: ['Sample document'],
+      dimensions: 1536,
+      encoding_format: 'float',
+      input_type: inputType,
+    });
+  },
+);

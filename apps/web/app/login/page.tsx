@@ -1,4 +1,5 @@
-import { AuthForm } from '@/features/auth/form';
+import { AuthPage } from '@/features/auth/page';
+
 export default function Page() {
-  return <AuthForm />;
+  return <AuthPage />;
 }

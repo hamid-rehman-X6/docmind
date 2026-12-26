@@ -9,7 +9,8 @@ import { login, register, user, workspace } from '@docmind/shared/ui';
 import { api, ApiError, setToken } from '@/lib/api';
 import { Brand } from '@/components/ui/base';
 import { SourceCard } from '@/components/ui/source';
-export function AuthForm({ signup = false }: { signup?: boolean }) {
+import { afterSignIn, authNotice, type AuthIssue } from './navigation';
+export function AuthForm({ signup = false, issue }: { signup?: boolean; issue?: AuthIssue }) {
   const [visible, show] = useState(false);
   const schema = signup
     ? register
@@ -27,13 +28,12 @@ export function AuthForm({ signup = false }: { signup?: boolean }) {
       );
       setToken(result.accessToken);
       const next = new URLSearchParams(location.search).get('next');
-      const dest = new URL(next || '/workspaces', location.origin);
-      location.assign(dest.origin === location.origin ? dest.href : '/workspaces');
+      location.assign(afterSignIn(next));
     } catch (e) {
       const field = signup && e instanceof ApiError && e.status === 409 ? 'email' : 'root';
       f.setError(
         field,
-        { message: e instanceof Error ? e.message : 'Sign in failed' },
+        { message: e instanceof ApiError && e.status < 500 ? e.message : authNotice.unavailable },
         { shouldFocus: field === 'email' },
       );
     }
@@ -60,6 +60,7 @@ export function AuthForm({ signup = false }: { signup?: boolean }) {
               ? 'Set up your account and first document library.'
               : 'Sign in to your DocMind workspace.'}
           </p>
+          {issue && <p role="status">{authNotice[issue]}</p>}
           {(signup
             ? (['name', 'workspaceName', 'email', 'password'] as const)
             : (['email', 'password'] as const)
@@ -121,7 +122,7 @@ export function AuthForm({ signup = false }: { signup?: boolean }) {
           </button>
           <p>
             {signup ? 'Already have an account?' : 'New to DocMind?'}{' '}
-            <Link href={signup ? '/login' : '/register'}>
+            <Link href={signup ? '/login' : '/register'} prefetch={false}>
               {signup ? 'Sign in' : 'Create an account'}
             </Link>
           </p>

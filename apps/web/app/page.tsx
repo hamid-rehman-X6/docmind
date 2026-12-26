@@ -24,8 +24,10 @@ export default function Landing() {
           <a href="#security">Security</a>
         </div>
         <div className="row">
-          <Link href="/login">Log in</Link>
-          <Link className="btn primary" href="/register">
+          <Link href="/login" prefetch={false}>
+            Log in
+          </Link>
+          <Link className="btn primary" href="/register" prefetch={false}>
             Get started <ArrowUpRight size={15} />
           </Link>
         </div>
@@ -42,7 +44,7 @@ export default function Landing() {
             back to the page.
           </p>
           <div className="row">
-            <Link className="btn primary" href="/register">
+            <Link className="btn primary" href="/register" prefetch={false}>
               Create workspace <ArrowRight size={17} />
             </Link>
             <a className="btn" href="#workflow">
@@ -136,13 +138,13 @@ export default function Landing() {
           <h2>Access follows your workspace.</h2>
           <p>Workspace roles control who can manage members and documents.</p>
         </div>
-        <Link className="btn primary" href="/register">
+        <Link className="btn primary" href="/register" prefetch={false}>
           Create workspace
         </Link>
       </section>
       <footer>
         <Brand />
-        <Link href="/login">
+        <Link href="/login" prefetch={false}>
           Log in <ArrowUpRight size={14} />
         </Link>
       </footer>

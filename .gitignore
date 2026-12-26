@@ -19,3 +19,4 @@ next-env.d.ts
 /evals/.cache/
 /evals/reports/*
 !/evals/reports/latest-summary.md
+/output/

@@ -7,8 +7,8 @@ import {
   updateDocumentStatus,
 } from '@docmind/db';
 import {
-  FakeEmbeddingProvider,
-  OpenAIEmbeddingProvider,
+  createEmbeddingProvider,
+  embeddingPrice,
   PermanentIngestionError,
   genericIngestionFailure,
   parse,
@@ -46,14 +46,8 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
     },
     options.logStream,
   );
-  const key = config.OPENAI_API_KEY;
-  if (config.EMBEDDING_PROVIDER === 'openai' && !key)
-    throw new Error('Invalid worker configuration (OPENAI_API_KEY).');
   const embeddings =
-    options.embeddings ??
-    (config.EMBEDDING_PROVIDER === 'openai' && key
-      ? new OpenAIEmbeddingProvider(key, config.EMBEDDING_BATCH_SIZE)
-      : new FakeEmbeddingProvider());
+    options.embeddings ?? createEmbeddingProvider(config, 'passage', config.EMBEDDING_BATCH_SIZE);
   const { db, close } = createDatabase(config.DATABASE_URL);
   const storage = createDownloadStorage(config);
   const activity = createWorkerActivity(db, logger);
@@ -103,10 +97,7 @@ export function startIngestionWorker(config: WorkerConfig, options: WorkerOption
             maxBytes: config.WORKER_MAX_FILE_BYTES,
             maxChunks: config.WORKER_MAX_CHUNKS,
             batchSize: config.EMBEDDING_BATCH_SIZE,
-            pricePerMillionTokens:
-              config.EMBEDDING_PROVIDER === 'openai'
-                ? config.OPENAI_EMBEDDING_PRICE_PER_MILLION
-                : 0,
+            pricePerMillionTokens: embeddingPrice(config),
           },
           activity: (event) =>
             activity.stage(payload.data, event, job.attemptsMade, job.opts.attempts ?? 1),

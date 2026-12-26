@@ -48,3 +48,26 @@ test('does not retry permanent HTTP errors or interrupted responses after a delt
   expect(wait).not.toHaveBeenCalled();
   expect(http).toHaveBeenCalledTimes(2);
 });
+
+test('streams NVIDIA answer text and usage through OpenRouter', async () => {
+  const reasoning = 'data: {"choices":[{"delta":{"reasoning":"private"}}]}\n\n';
+  const http = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(reasoning + delta + end));
+  const model = 'nvidia/nemotron-3.5-super-vl:free';
+  const provider = new OpenAILlmProvider(model, 'fixture-key', http, undefined, 'openrouter');
+  await expect(drain(provider)).resolves.toEqual([
+    { type: 'delta', text: 'A' },
+    { type: 'usage', tokensIn: 5, tokensOut: 1 },
+  ]);
+  const [url, options] = http.mock.calls[0]!;
+  expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+  expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer fixture-key');
+  expect(JSON.parse(String(options?.body))).toEqual({
+    model,
+    messages: req.messages,
+    temperature: 0.2,
+    stream: true,
+    max_tokens: 100,
+    reasoning: { enabled: false, exclude: true },
+    stream_options: { include_usage: true },
+  });
+});

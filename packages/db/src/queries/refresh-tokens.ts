@@ -15,6 +15,21 @@ const tokenInput = refreshTokenInsertSchema.pick({
   ip: true,
 });
 
+export async function hasActiveRefreshToken(db: Database, tokenHash: string) {
+  const [row] = await db
+    .select({ id: refreshTokens.id })
+    .from(refreshTokens)
+    .where(
+      and(
+        eq(refreshTokens.tokenHash, tokenHash),
+        isNull(refreshTokens.revokedAt),
+        gt(refreshTokens.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 async function lockUser(tx: Transaction, userId: string) {
   const [user] = await tx
     .select({ id: users.id })

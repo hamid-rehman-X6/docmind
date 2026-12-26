@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { users, workspaces } from './schema/index.ts';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -35,7 +37,18 @@ export async function createTestDatabase(baseUrl: string) {
       existsSync(sourceMigrations) ? sourceMigrations : new URL('../../drizzle', import.meta.url),
     );
     await migrate(connection.db, { migrationsFolder });
-    return { db: connection.db, url: url.toString(), dispose };
+    const { db } = connection;
+    return {
+      db,
+      url: url.toString(),
+      dispose,
+      clearAccount(userId: string, workspaceId: string) {
+        return db.transaction(async (tx) => {
+          await tx.delete(workspaces).where(eq(workspaces.id, workspaceId));
+          await tx.delete(users).where(eq(users.id, userId));
+        });
+      },
+    };
   } catch (error) {
     await dispose();
     throw error;

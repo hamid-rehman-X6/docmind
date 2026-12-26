@@ -2,7 +2,7 @@
 
 The local API listens at `http://127.0.0.1:3001`. Run `pnpm docker:up`, `pnpm db:migrate`, and `pnpm --filter @docmind/api dev` from the repository root. Set `DATABASE_URL` and a random `JWT_SECRET` of at least 32 characters in the ignored root `.env`. The defaults are `JWT_ACCESS_TTL=15m`, `REFRESH_TTL_DAYS=30`, `NODE_ENV=development`, and `CORS_ORIGIN=http://localhost:3000`. Use an HTTPS origin and `NODE_ENV=production` in production so refresh cookies use Secure.
 
-Send JSON request bodies with `Content-Type: application/json`. Protected requests use `Authorization: Bearer <access-token>`. Refresh and logout use the `docmind_refresh` HTTP-only cookie. The API adds `X-Request-Id` to responses and returns errors in a consistent shape.
+Send JSON request bodies with `Content-Type: application/json`. Protected requests use `Authorization: Bearer <access-token>`. Session checks, refresh, and logout use the `docmind_refresh` HTTP-only cookie. The API adds `X-Request-Id` to responses and returns errors in a consistent shape.
 
 ```json
 { "error": { "code": "UNAUTHORIZED", "message": "Invalid credentials" } }
@@ -15,9 +15,12 @@ Send JSON request bodies with `Content-Type: application/json`. Protected reques
 | `GET /health`         | None                                         | `200` with `{ "status": "ok" }` when PostgreSQL responds                          |
 | `POST /auth/register` | `email`, `password`, `name`, `workspaceName` | `201` with public `user` and `workspace` objects. The workspace role is `owner`.  |
 | `POST /auth/login`    | `email`, `password`                          | `200` with `{ "accessToken": "<access-token>" }` and the refresh cookie           |
+| `GET /auth/session`   | Refresh cookie                               | `204` for an active session. `401` and a cleared cookie for an invalid session.   |
 | `POST /auth/refresh`  | Refresh cookie                               | `200` with `{ "accessToken": "<access-token>" }` and a replacement refresh cookie |
 | `POST /auth/logout`   | Refresh cookie, if available                 | `204` and a cleared cookie                                                        |
 | `GET /auth/me`        | Bearer token                                 | `200` with `user` and `workspaces`, including the role of each workspace          |
+
+The session check is read-only and issues no tokens. A valid session from a mismatched browser origin receives `403 AUTH_ORIGIN_MISMATCH`. Protected requests still require an access token.
 
 Register a test account, then log in. Use a unique email and replace `<test-password>` with a password of at least ten characters. Run these curl commands in Bash or Git Bash. The cookie jar contains a refresh token, so keep it in a temporary file.
 

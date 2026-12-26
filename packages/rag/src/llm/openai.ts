@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { openRouterApi } from '../openrouter.ts';
 import { LlmError, type LlmEvent, type LlmProvider, type LlmRequest } from './provider.ts';
 
 type ResponseData = {
@@ -57,6 +58,7 @@ async function* frames(response: Response) {
 export class OpenAILlmProvider implements LlmProvider {
   readonly model: string;
   readonly #key: string;
+  readonly #service: 'openai' | 'openrouter';
   readonly #http: typeof fetch;
   readonly #wait: (ms: number, signal: AbortSignal) => Promise<unknown>;
   constructor(
@@ -65,24 +67,30 @@ export class OpenAILlmProvider implements LlmProvider {
     http = fetch,
     wait: (ms: number, signal: AbortSignal) => Promise<unknown> = (ms, signal) =>
       sleep(ms, undefined, { signal }),
+    service: 'openai' | 'openrouter' = 'openai',
   ) {
     this.model = model;
+    this.#service = service;
     this.#key = key;
     this.#http = http;
     this.#wait = wait;
   }
 
   private async send(request: LlmRequest, stream: boolean, signal: AbortSignal) {
-    const response = await this.#http('https://api.openai.com/v1/chat/completions', {
+    const routed = this.#service === 'openrouter';
+    const baseUrl = routed ? openRouterApi : 'https://api.openai.com/v1';
+    const response = await this.#http(baseUrl + '/chat/completions', {
+      redirect: 'error',
       method: 'POST',
       headers: { Authorization: 'Bearer ' + this.#key, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: this.model,
         messages: request.messages,
         temperature: request.temperature ?? 0.2,
-        max_completion_tokens: request.maxOutputTokens,
+        ...(routed
+          ? { max_tokens: request.maxOutputTokens, reasoning: { enabled: false, exclude: true } }
+          : { max_completion_tokens: request.maxOutputTokens, store: false }),
         stream,
-        store: false,
         ...(stream ? { stream_options: { include_usage: true } } : {}),
       }),
       signal,

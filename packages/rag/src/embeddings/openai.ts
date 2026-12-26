@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { openRouterApi } from '../openrouter.ts';
 import { countTokens } from '../chunking/tokenizer.ts';
 import { PermanentIngestionError, TransientIngestionError } from '../ingestion/errors.ts';
 import {
@@ -66,7 +67,8 @@ function decodeResponse(value: unknown, length: number): EmbeddingResult {
 }
 
 export class OpenAIEmbeddingProvider implements EmbeddingProvider {
-  readonly model = model;
+  readonly model: string;
+  readonly #openRouter?: { model: string; inputType: 'query' | 'passage' };
   readonly dimensions = embeddingDimensions;
   readonly #key: string;
   readonly #batchSize: number;
@@ -78,10 +80,13 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
     batchSize = 64,
     http: Http = fetch,
     wait: Wait = (ms, signal) => sleep(ms, undefined, { signal }),
+    openRouter?: { model: string; inputType: 'query' | 'passage' },
   ) {
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 2048)
       throw new RangeError('Invalid embedding batch size.');
     this.#key = apiKey;
+    this.#openRouter = openRouter;
+    this.model = openRouter?.model ?? model;
     this.#batchSize = batchSize;
     this.#http = http;
     this.#wait = wait;
@@ -93,17 +98,22 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
       let response: Response | undefined;
       try {
         const timeout = AbortSignal.timeout(30_000);
-        response = await this.#http('https://api.openai.com/v1/embeddings', {
-          method: 'POST',
-          headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json' },
-          body: JSON.stringify({
-            input,
-            model,
-            dimensions: this.dimensions,
-            encoding_format: 'float',
-          }),
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        });
+        response = await this.#http(
+          (this.#openRouter ? openRouterApi : 'https://api.openai.com/v1') + '/embeddings',
+          {
+            redirect: 'error',
+            method: 'POST',
+            headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              input,
+              model: this.model,
+              ...(this.#openRouter ? { input_type: this.#openRouter.inputType } : {}),
+              dimensions: this.dimensions,
+              encoding_format: 'float',
+            }),
+            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+          },
+        );
       } catch {
         signal?.throwIfAborted();
         if (attempt + 1 >= maxAttempts) throw new TransientIngestionError('embeddingNetwork');

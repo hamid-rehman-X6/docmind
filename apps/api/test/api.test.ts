@@ -433,6 +433,33 @@ describe.skipIf(baseUrl === undefined)('authentication and workspaces', () => {
     expect(logs).toContain('request_id');
   }, 15_000);
 
+  test('checks sessions without rotating them and clears a leftover cookie after account removal', async () => {
+    const owner = await account();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const active = await send('GET', '/auth/session', { cookie: owner.cookie });
+      expect(active.statusCode).toBe(204);
+      expect(active.headers['set-cookie']).toBeUndefined();
+      expect(active.headers['cache-control']).toBe('no-store');
+      expect(active.body).toBe('');
+    }
+    const wrongOrigin = { origin: 'http://localhost:3001' };
+    const forbidden = await send('GET', '/auth/session', { ...wrongOrigin, cookie: owner.cookie });
+    expect(forbidden.statusCode).toBe(403);
+    expect(forbidden.json().error.code).toBe('AUTH_ORIGIN_MISMATCH');
+    expect(forbidden.headers['set-cookie']).toBeUndefined();
+
+    const rotated = await send('POST', '/auth/refresh', { cookie: owner.cookie });
+    expect(rotated.statusCode).toBe(200);
+    const currentCookie = refreshCookie(rotated);
+    expect((await send('GET', '/auth/session', { cookie: owner.cookie })).statusCode).toBe(401);
+    expect((await send('GET', '/auth/session', { cookie: currentCookie })).statusCode).toBe(204);
+
+    await testDatabase!.clearAccount(owner.user.id, owner.workspace.id);
+    const stale = await send('GET', '/auth/session', { ...wrongOrigin, cookie: currentCookie });
+    expect(stale.statusCode).toBe(401);
+    expect(refreshCookie(stale)).toBe('docmind_refresh=');
+  });
+
   test('restricts CORS and denies refresh requests from an untrusted origin', async () => {
     const user = await account();
     const trusted = await send('GET', '/health', { origin: 'http://localhost:3000' });

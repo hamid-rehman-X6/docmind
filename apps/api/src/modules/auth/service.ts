@@ -4,6 +4,7 @@ import {
   createUserWithWorkspace,
   getPublicUser,
   getUserByEmail,
+  hasActiveRefreshToken,
   isDuplicateUserEmail,
   listUserWorkspaces,
   revokeRefreshToken,
@@ -87,6 +88,11 @@ export async function createAuthService(
     return { accessToken: await access.sign(user.id), refreshToken: refresh.token };
   }
 
+  async function verifySession(token: string | undefined) {
+    if (!validRefreshToken(token) || !(await hasActiveRefreshToken(db, tokenHash(token))))
+      throw new Unauthorized('Sign in again to continue.');
+  }
+
   async function refresh(
     token: string | undefined,
     metadata: RefreshMetadata,
@@ -110,5 +116,5 @@ export async function createAuthService(
     return { user, workspaces: await listUserWorkspaces(db, userId) };
   }
 
-  return { register, login, refresh, logout, me };
+  return { register, login, verifySession, refresh, logout, me };
 }

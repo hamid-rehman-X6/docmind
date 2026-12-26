@@ -1,7 +1,7 @@
 import type { Database } from '@docmind/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ApiConfig } from '../../config.ts';
-import { Forbidden, Unauthorized } from '../../errors.ts';
+import { AppError, Unauthorized } from '../../errors.ts';
 import type { AccessTokens } from '../../security/access.ts';
 import { userIdOf, type AuthMiddleware } from '../../security/middleware.ts';
 import type { ZodProvider } from '../../validation.ts';
@@ -47,7 +47,11 @@ export async function registerAuthRoutes(
 
   async function requireTrustedOrigin(request: FastifyRequest) {
     if (request.headers.origin && request.headers.origin !== config.CORS_ORIGIN)
-      throw new Forbidden();
+      throw new AppError(
+        403,
+        'AUTH_ORIGIN_MISMATCH',
+        'Sign-in is unavailable at this address. Check the configured web origin.',
+      );
   }
 
   routes.post(
@@ -89,6 +93,17 @@ export async function registerAuthRoutes(
       );
     },
   );
+
+  routes.get('/session', async (request, reply) => {
+    try {
+      await auth.verifySession(request.cookies[refreshCookie]);
+    } catch (error) {
+      if (error instanceof Unauthorized) reply.clearCookie(refreshCookie, cookie);
+      throw error;
+    }
+    await requireTrustedOrigin(request);
+    return reply.code(204).send();
+  });
 
   routes.post('/refresh', { preHandler: requireTrustedOrigin }, async (request, reply) => {
     try {

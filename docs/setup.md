@@ -71,6 +71,24 @@ pnpm dev
 
 Open [DocMind](http://localhost:3000) or go directly to [Create an account](http://localhost:3000/register). Create an account, upload a small PDF under **Documents**, and wait for **Indexed**. In **Chat**, ask about a term from the PDF and open a citation. The worker sends document chunks to OpenAI for embedding, and chat sends the question and retrieved excerpts. Use a sample document for the first test. [Chat API examples](api.md#chat)
 
+### Optional OpenRouter setup with NVIDIA models
+
+Create an [OpenRouter API key](https://openrouter.ai/settings/keys) and set these values in the ignored root `.env`.
+
+```dotenv
+OPENROUTER_API_KEY=
+CHAT_PROVIDER=openrouter
+CHAT_MODEL=nvidia/nemotron-3.5-super-vl:free
+EMBEDDING_PROVIDER=openrouter
+EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-8b:free
+CHAT_REWRITE=false
+RERANKER=none
+```
+
+Fill in `OPENROUTER_API_KEY`, then restart the API and worker. Both use the NVIDIA embed model at 1,536 dimensions. The worker embeds passages and the API embeds search queries. Files indexed with a different model stay available to keyword search. Upload an approved sample in a new workspace to test vector search with the NVIDIA index.
+
+The NVIDIA free endpoints are for non-confidential inputs without personal data. Use sample documents for uploads and questions. If your existing Redis queue has personal documents waiting, use a fresh `QUEUE_PREFIX` for this test before starting the worker. Both processes must use the same prefix. Free endpoints have request limits. [Chat model](https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free) ? [Embedding model](https://openrouter.ai/nvidia/nemotron-3.5-embed-8b:free)
+
 ## 4. Run each service in a separate terminal
 
 This is an alternative to `pnpm dev`. Use it when you want separate logs or need to restart one service. Complete the setup in step 1 and run `pnpm install` first. If `pnpm dev` is already running, stop it with Ctrl+C before starting individual apps.

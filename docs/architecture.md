@@ -100,7 +100,7 @@ The inspector uses stored rankings and fresh, bounded excerpts from the same wor
 
 ## Frontend
 
-The Next App Router serves the public site and the protected workspace shell. The Next proxy uses the presence of the HttpOnly refresh cookie for navigation. The API remains authoritative for every permission check. A narrow auth route handler adapts the cookie path for same-site refresh and page navigation. The typed fetch client coalesces refresh calls and retries unauthorized requests once. TanStack Query keys include workspace paths. Digital document transfers use Web Crypto or an incremental SHA-256 implementation, direct signed PUTs with XMLHttpRequest progress, and conditional status polling.
+The Next App Router serves the public site and the protected workspace shell. When Login or Register receives a refresh cookie, the Next proxy checks the session with the API before redirecting to the workspace. An invalid session clears the stale cookie and leaves the form accessible. The check does not rotate the refresh token. Protected routes use cookie presence as a navigation hint. The API remains authoritative for every permission check. A narrow auth route handler adapts the cookie path for same-site refresh and page navigation. The typed fetch client coalesces refresh calls and retries unauthorized requests once. TanStack Query keys include workspace paths. Digital document transfers use Web Crypto or an incremental SHA-256 implementation, direct signed PUTs with XMLHttpRequest progress, and conditional status polling.
 
 Workspace screens use the real API. Chat passes SSE through the Next.js API rewrite. The public landing preview is an illustrative product example. UI research, tokens and dependencies are recorded in [ui-plan.md](ui-plan.md).
 
