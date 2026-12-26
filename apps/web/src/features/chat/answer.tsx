@@ -1,8 +1,8 @@
 'use client';
-import Markdown from 'react-markdown';
+import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { createLowlight, common } from 'lowlight';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { Citation } from '@docmind/shared/ui';
 const highlighter = createLowlight(common);
 type HtmlNode = {
@@ -72,36 +72,45 @@ export function Answer({
   citations: Citation[];
   open: (c: Citation) => void;
 }) {
+  const components = useMemo<Components>(
+    () => ({
+      img: ({ alt }) => (alt ? <span>{alt}</span> : null),
+      a: ({ href, children }) => {
+        const c = citations.find((x) => href === '#source-' + x.index);
+        return c ? (
+          <button
+            type="button"
+            className="cite"
+            aria-label={'Open source ' + c.index}
+            onClick={() => open(c)}
+          >
+            {c.index}
+          </button>
+        ) : (
+          <a href={href} rel="noopener noreferrer" target="_blank">
+            {children}
+          </a>
+        );
+      },
+      code: ({ children, className }) => {
+        const lang = className?.replace('language-', '');
+        return (
+          <code>
+            {lang && highlighter.registered(lang)
+              ? nodes(highlighter.highlight(lang, String(children)).children)
+              : children}
+          </code>
+        );
+      },
+    }),
+    [citations, open],
+  );
   return (
     <Markdown
       skipHtml
       remarkPlugins={[remarkGfm]}
       rehypePlugins={[() => citationLinks(citations)]}
-      components={{
-        img: ({ alt }) => (alt ? <span>{alt}</span> : null),
-        a: ({ href, children }) => {
-          const c = citations.find((x) => href === '#source-' + x.index);
-          return c ? (
-            <button className="cite" aria-label={'Open source ' + c.index} onClick={() => open(c)}>
-              {c.index}
-            </button>
-          ) : (
-            <a href={href} rel="noopener noreferrer" target="_blank">
-              {children}
-            </a>
-          );
-        },
-        code: ({ children, className }) => {
-          const lang = className?.replace('language-', '');
-          return (
-            <code>
-              {lang && highlighter.registered(lang)
-                ? nodes(highlighter.highlight(lang, String(children)).children)
-                : children}
-            </code>
-          );
-        },
-      }}
+      components={components}
     >
       {text}
     </Markdown>

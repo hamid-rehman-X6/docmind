@@ -80,7 +80,12 @@ export function Shell({ children }: { children: ReactNode }) {
         {ws &&
           nav.map(([p, label, Icon]) => (
             <Link
-              aria-current={path === home + (p ? '/' + p : '') ? 'page' : undefined}
+              aria-current={
+                path === home + (p ? '/' + p : '') ||
+                (p === 'chat' && path.startsWith(home + '/chat/'))
+                  ? 'page'
+                  : undefined
+              }
               aria-label={label}
               title={label}
               key={p}

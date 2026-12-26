@@ -8,10 +8,12 @@ export function Sources({
   source,
   close,
   workspaceId,
+  restoreFocus,
 }: {
   source: Citation | null;
   close: () => void;
   workspaceId: string;
+  restoreFocus: () => void;
 }) {
   return (
     <Dialog.Root
@@ -22,9 +24,16 @@ export function Sources({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content aria-describedby={undefined} className="sourcepanel">
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="sourcepanel chat-source-panel"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus();
+          }}
+        >
           <header>
-            <Dialog.Title>Citation source</Dialog.Title>
+            <Dialog.Title>Document source</Dialog.Title>
             <Dialog.Close aria-label="Close">
               <X size={16} />
             </Dialog.Close>

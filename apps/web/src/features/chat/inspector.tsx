@@ -9,10 +9,12 @@ export function RetrievalInspector({
   id,
   messageId,
   close,
+  restoreFocus,
 }: {
   id: string;
   messageId: string;
   close: () => void;
+  restoreFocus: () => void;
 }) {
   const query = useRead(
     base(id) + '/messages/' + messageId + '/debug',
@@ -27,7 +29,14 @@ export function RetrievalInspector({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sourcepanel inspector-panel" aria-describedby={undefined}>
+        <Dialog.Content
+          className="sourcepanel inspector-panel"
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus();
+          }}
+        >
           <header>
             <Dialog.Title>Retrieval details</Dialog.Title>
             <Dialog.Close aria-label="Close">

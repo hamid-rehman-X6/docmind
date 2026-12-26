@@ -387,8 +387,7 @@ sup,
 .gridstats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.card,
-.chatgrid {
+.card {
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
   background: hsl(var(--surface));
@@ -509,14 +508,12 @@ sup,
   gap: 10px;
   align-items: center;
 }
-.navlist,
-.chatlist {
+.navlist {
   display: grid;
   align-content: start;
   gap: 4px;
 }
-.navlist a,
-.chatlist a {
+.navlist a {
   padding: 8px 10px;
   border-radius: 7px;
 }
@@ -721,53 +718,6 @@ progress {
   accent-color: hsl(var(--primary));
   max-width: 100%;
 }
-.chatgrid {
-  padding: 0;
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  overflow: hidden;
-}
-.chatlist {
-  padding: 12px;
-  border-right: 1px solid hsl(var(--border));
-  overflow: auto;
-}
-.thread {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  height: min(72dvh, 850px);
-}
-.messages {
-  overflow: auto;
-  flex: 1;
-  padding: 20px;
-}
-.composer {
-  margin: 10px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 12px;
-  padding: 10px;
-}
-.composer textarea {
-  field-sizing: content;
-  max-height: 20dvh;
-  border: 0;
-  resize: vertical;
-}
-.msg {
-  padding: 12px;
-  overflow-wrap: anywhere;
-}
-.msg.user {
-  border-radius: 10px;
-  background: hsl(var(--surface-elevated));
-}
-.msg pre {
-  overflow: auto;
-  padding: 12px;
-  background: hsl(var(--surface-elevated));
-}
 .hljs-keyword,
 .hljs-string {
   color: hsl(var(--primary));
@@ -781,9 +731,6 @@ progress {
 }
 .gridstats h2 {
   font-variant-numeric: tabular-nums;
-}
-.chatempty button {
-  text-align: left;
 }
 .sr-only {
   position: absolute;
@@ -849,8 +796,7 @@ progress {
   .landing > footer {
     padding-inline: 18px;
   }
-  .grid3,
-  .chatgrid {
+  .grid3 {
     grid-template-columns: 1fr;
   }
   .grid3 {
@@ -873,21 +819,13 @@ progress {
   .security > .btn {
     margin: 0;
   }
-  .chatlist {
-    max-height: 155px;
-    border-bottom: 1px solid hsl(var(--border));
-  }
-  .thread {
-    height: 64dvh;
-  }
   .dropzone {
     flex-wrap: wrap;
   }
   .card {
     padding: 16px;
   }
-  .toolbar .choice,
-  .composer .choice {
+  .toolbar .choice {
     max-width: 52vw;
   }
   .content > header {
@@ -910,15 +848,6 @@ progress {
   }
 }
 
-.streaming > p:last-of-type::after {
-  content: '';
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  margin-left: 3px;
-  background: hsl(var(--primary));
-  animation: pulse 0.65s infinite alternate;
-}
 .user-trigger {
   margin-top: auto;
   justify-content: flex-start;
